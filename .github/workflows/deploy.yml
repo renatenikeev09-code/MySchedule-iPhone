@@ -20,6 +20,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate JavaScript
         run: node --check app.js
+      - name: Prepare static site
+        run: touch .nojekyll
       - uses: actions/configure-pages@v5
         with:
           enablement: true

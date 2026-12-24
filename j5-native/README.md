@@ -16,7 +16,7 @@ Google remains the identity provider, but authentication sessions and applicatio
 
 The installer updates the existing J5 server `config.json` with `google_client_id`. It does not print or change `admin_token` or `client_api_key`.
 
-The Google OAuth Web client must allow this JavaScript origin:
+The Google OAuth Web client must allow this JavaScript origin (add it under Authorized JavaScript origins in Google Cloud; the old Supabase callback URL alone is not enough):
 
 `https://myschedule-j5.duckdns.org`
 
@@ -24,7 +24,7 @@ Only the public OAuth Client ID is needed by this design. Do not put a Google cl
 
 ## Profile behavior
 
-A first Google sign-in creates an active student profile with the existing app's default class `6-3`. Teacher privileges are never self-assigned. After the first sign-in, an administrator can update a profile on the J5 host using the protected `POST /api/v2/admin/profile` endpoint and the existing J5 `admin_token`. Supported fields: email, role, account_status, class_name, teacher_subject.
+A first Google sign-in creates an active student profile with the existing app's default class `6-3`. Teacher privileges are never self-assigned. After the first sign-in, an administrator can update a profile on the J5 host using the protected `POST /api/v2/admin/profile` endpoint and the existing J5 `admin_token`. Supported fields: email, role, account_status, class_name, teacher_subject. This is the one-time bridge for transferring the existing profile after its owner signs in on J5; do not make a teacher role available from the public client.
 
 The existing Supabase `profiles` table is not modified or deleted by this migration. It remains available as a source for a one-time profile transfer until the J5 version is verified.
 

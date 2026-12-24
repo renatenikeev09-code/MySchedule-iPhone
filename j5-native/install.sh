@@ -28,7 +28,7 @@ rollback(){
     fi
     if [ -n "$BOOT_BACKUP" ] && [ -f "$BOOT_BACKUP" ]; then cp "$BOOT_BACKUP" "$BOOT"; fi
     if [ -n "$CONFIG_BACKUP" ] && [ -f "$CONFIG_BACKUP" ]; then cp "$CONFIG_BACKUP" "$CONFIG"; fi
-    nginx -t >/dev/null 2>&1 && nginx -s reload >/dev/null 2>&1 || true
+    if [ -n "$NGINX_CONF" ] && [ -f "$NGINX_CONF" ]; then nginx -t -c "$NGINX_CONF" >/dev/null 2>&1 && nginx -s reload -c "$NGINX_CONF" >/dev/null 2>&1 || true; fi
     echo "Rollback attempted. Existing :8766 schedule server was not changed."
   fi
   exit "$rc"
@@ -157,7 +157,7 @@ cp "$STAGE/server.py" "$NATIVE/server.py"
 cp "$STAGE/migrate_archive.py" "$NATIVE/migrate_archive.py"
 cp "$STAGE/web/"* "$NATIVE/web/"
 mkdir -p "$NATIVE/data"
-echo "[5/7] Importing the 17-row Supabase timetable archive snapshot into local SQLite..."
+echo "[6/8] Importing the 17-row historical timetable archive snapshot into local SQLite..."
 MIGRATION_RESULT="$(python "$NATIVE/migrate_archive.py" "$NATIVE/data/myschedule.sqlite3")"
 echo "$MIGRATION_RESULT" | grep -q '"ok": true' || fail "Local archive import did not return ok:true."
 echo "$MIGRATION_RESULT"
@@ -180,7 +180,7 @@ fi
 EOF
 fi
 
-echo "[6/7] Starting gateway and validating local endpoints..."
+echo "[7/8] Starting gateway and validating local endpoints..."
 if [ -f "$NATIVE/native.pid" ]; then
   OLD_PID="$(cat "$NATIVE/native.pid" 2>/dev/null || true)"
   if [ -n "$OLD_PID" ] && kill -0 "$OLD_PID" 2>/dev/null; then kill "$OLD_PID" 2>/dev/null || true; sleep 1; fi
@@ -194,16 +194,19 @@ echo "$LOCAL" | grep -q '"ok":true' || { tail -n 40 "$LOGS/server.log"; fail "Ga
 APP="$(curl -fsS --max-time 5 http://127.0.0.1:8767/api/v2/config || true)"
 echo "$APP" | grep -q '"ok":true' || fail "Gateway config endpoint failed."
 curl -fsS --max-time 5 http://127.0.0.1:8767/ >/dev/null || fail "PWA static page is not being served."
-nginx -t
-nginx -s reload
+nginx -t -c "$NGINX_CONF"
+nginx -s reload -c "$NGINX_CONF"
 
-echo "[7/7] Checking HTTPS through local Nginx..."
+echo "[8/8] Checking HTTPS through local Nginx..."
 HTTPS_RESULT="$(curl -fsS --max-time 10 --resolve myschedule-j5.duckdns.org:18443:127.0.0.1 https://myschedule-j5.duckdns.org:18443/health || true)"
-echo "$HTTPS_RESULT" | grep -q '"ok":true' || fail "Local HTTPS check failed. The rollback will restore Nginx and startup config."
+echo "$HTTPS_RESULT" | grep -q '"service":"DEREVNYA MySchedule J5"' || fail "HTTPS did not reach the new J5 gateway. The rollback will restore Nginx and startup config."
+HTTPS_CONFIG="$(curl -fsS --max-time 10 --resolve myschedule-j5.duckdns.org:18443:127.0.0.1 https://myschedule-j5.duckdns.org:18443/api/v2/config || true)"
+echo "$HTTPS_CONFIG" | grep -q '"ok":true' || fail "The HTTPS v2 config endpoint did not reach the new gateway."
 
 echo "=== INSTALLATION CHECKS PASSED ==="
 echo "$LOCAL"
 echo "$HTTPS_RESULT"
+echo "$HTTPS_CONFIG" | python -c 'import json,sys; d=json.load(sys.stdin); print("HTTPS gateway config: ok:true; Google Client ID:", "configured" if d.get("google_client_id") else "missing")'
 echo "PWA: https://myschedule-j5.duckdns.org/"
 echo "Gateway log: $LOGS/server.log"
 echo "Backup files: $BOOT_BACKUP"

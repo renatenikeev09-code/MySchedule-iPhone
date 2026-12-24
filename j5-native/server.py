@@ -93,7 +93,8 @@ def archive_rows(date, class_name=None):
     try:
         for row in legacy_get("/rest/v1/school_schedule_archive", params):
             key = (str(row.get("schedule_date","")), str(row.get("class_name","")))
-            if key[0] and key[1]:
+            # Do not trust an upstream proxy or mock to enforce the requested filters.
+            if key[0] == date and key[1] and (not class_name or key[1] == class_name):
                 merged[key] = row
     except Exception:
         # A local snapshot remains usable if the legacy archive endpoint is unavailable.

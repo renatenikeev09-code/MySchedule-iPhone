@@ -104,6 +104,11 @@ try:
     status, schedule = get("/api/v2/schedule/current?class_name=6-3&date=2026-12-24", cookie)
     assert status == 200 and schedule["current"]["schedule_data"]["classes"]["6-3"]["lessons"][0]["subject"] == "Тест"
     assert schedule["archive"]["lessons"][0]["subject"] == "Архив"
+    with gateway.connect() as db:
+        db.execute("INSERT OR REPLACE INTO schedule_archive(schedule_date,class_name,lessons_json,source) VALUES(?,?,?,?)",
+                   ("2026-12-10","7-1",json.dumps([{"subject":"Локальный архив","start":"08:15","end":"08:55"}]),"supabase_snapshot"))
+    status, local_archive = get("/api/v2/schedule/archive?date=2026-12-10&class_name=7-1", cookie)
+    assert status == 200 and local_archive["items"][0]["lessons"][0]["subject"] == "Локальный архив"
 
     status, admin, _ = post("/api/v2/admin/profile", {
         "email": "student@example.invalid", "role": "teacher", "account_status": "active",

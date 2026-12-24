@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 umask 077
 
-RAW="https://raw.githubusercontent.com/renatenikeev09-code/MySchedule-iPhone/j5-native-migration/j5-native"
+RAW="https://raw.githubusercontent.com/renatenikeev09-code/MySchedule-iPhone/j5-preserve-current-ui/j5-native"
 HTTPS="$HOME/myschedule_https"
 NATIVE="$HTTPS/native"
 SERVER_DIR="$HOME/DEREVNYA_MySchedule/DEREVNYA_MySchedule_Server"

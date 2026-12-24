@@ -18,9 +18,42 @@ STAGE="$NATIVE/native-compat-stage-$STAMP"
 NEW_PID=""
 
 fail(){ echo "ERROR: $*" >&2; exit 1; }
+UPDATED=0
+PREVIOUS_PID=""
+
+rollback(){
+  rc=$?
+  if [ "$rc" -ne 0 ] && [ "$UPDATED" -eq 1 ]; then
+    echo "Update failed. Restoring the previous gateway and database..."
+    if [ -n "$NEW_PID" ] && kill -0 "$NEW_PID" 2>/dev/null; then kill "$NEW_PID" 2>/dev/null || true; fi
+    cp -p "$BACKUP/server.py" "$SERVER"
+    if grep -q "previous_module=present" "$BACKUP/state"; then
+      cp -p "$BACKUP/native_compat.py" "$MODULE"
+    else
+      rm -f "$MODULE"
+    fi
+    if [ -f "$BACKUP/myschedule.sqlite3" ]; then
+      DB_SOURCE="$BACKUP/myschedule.sqlite3" DB_TARGET="$DB" python - <<'PY'
+import os, sqlite3
+src=sqlite3.connect(os.environ["DB_SOURCE"])
+dst=sqlite3.connect(os.environ["DB_TARGET"])
+try: src.backup(dst)
+finally: dst.close(); src.close()
+PY
+    fi
+    nohup python "$SERVER" >> "$LOGS/server.log" 2>&1 &
+    echo $! > "$PIDFILE"
+    echo "Previous gateway restored and restarted."
+  fi
+  rm -rf "$STAGE"
+  exit "$rc"
+}
+trap rollback EXIT
 
 [ -f "$SERVER" ] || fail "Existing J5 native gateway was not found. The legacy server will not be changed."
 [ -d "$HTTPS" ] || fail "Existing HTTPS folder not found."
+OLD_HEALTH="$(curl -fsS --max-time 4 http://127.0.0.1:8767/health 2>/dev/null || true)"
+echo "$OLD_HEALTH" | grep -q '"ok":true' || fail "The existing native gateway is not responding. No files were changed."
 [ -f "$HOME/DEREVNYA_MySchedule/DEREVNYA_MySchedule_Server/config.json" ] || fail "Existing J5 server config not found."
 command -v curl >/dev/null 2>&1 || fail "curl is not installed."
 command -v python >/dev/null 2>&1 || fail "Python is not installed."
@@ -56,6 +89,7 @@ cp "$STAGE/native_compat.py" "$MODULE.new"
 mv "$SERVER.new" "$SERVER"
 mv "$MODULE.new" "$MODULE"
 rm -rf "$STAGE"
+UPDATED=1
 
 echo "[3/5] Restarting only the native gateway on port 8767..."
 if [ -f "$PIDFILE" ]; then
@@ -92,9 +126,10 @@ CONFIG="$(curl -fsS --max-time 10 --resolve "$HOST:18443:127.0.0.1" "$HTTPS_BASE
 printf '%s' "$CONFIG" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok") is True; print("Google client ID:", "configured" if d.get("google_client_id") else "missing")'
 
 echo "[5/5] Checking the Google PKCE login page..."
-CHALLENGE="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNO"
+CHALLENGE="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"
 LOGIN="$(curl -fsS --max-time 10 --resolve "$HOST:18443:127.0.0.1" "$HTTPS_BASE/auth/v1/authorize?provider=google&redirect_to=myschedule%3A%2F%2Fauth-callback&code_challenge=$CHALLENGE&code_challenge_method=s256" || true)"
 echo "$LOGIN" | grep -q "accounts.google.com/gsi/client" || fail "Google PKCE login page did not render."
 echo "ok:true - native gateway, HTTPS, APK timetable endpoints and Google PKCE login page"
 echo "Backup: $BACKUP"
 echo "Gateway log: $LOGS/server.log"
+trap - EXIT

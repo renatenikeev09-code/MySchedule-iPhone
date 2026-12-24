@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: "22"
       - name: Compile Python gateway
-        run: python -m py_compile j5-native/server.py
+        run: python -m py_compile j5-native/server.py j5-native/migrate_archive.py
       - name: Check browser JavaScript
         run: node --check j5-native/web/app.js
       - name: Check Termux installer syntax
@@ -39,6 +39,17 @@ jobs:
           assert not missing, f"Missing HTML ids: {missing}"
           assert "googleBtn" in ids and "accounts.google.com/gsi/client" in html
           print("ok:true - original layout selectors and Google sign-in container")
+          PY
+      - name: Verify the historical archive importer
+        run: |
+          tmp="$(mktemp)"
+          python j5-native/migrate_archive.py "$tmp"
+          python - "$tmp" <<'PY'
+          import sqlite3, sys
+          db=sqlite3.connect(sys.argv[1])
+          count=db.execute("select count(*) from schedule_archive").fetchone()[0]
+          assert count == 17, f"Expected 17 imported archive rows, got {count}"
+          print("ok:true - 17 archived class schedules imported")
           PY
       - name: Run offline gateway smoke tests
         run: python j5-native/tests/smoke_test.py

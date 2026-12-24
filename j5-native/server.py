@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib, hmac, json, os, secrets, sqlite3, time, urllib.parse, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from http.cookies import SimpleCookie
 from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parent
@@ -115,12 +116,13 @@ class Handler(BaseHTTPRequestHandler):
         # Avoid logging authorization headers, tokens, or request bodies.
         print("%s - %s" % (self.address_string(), fmt % args))
 
-    def send_json(self, status, value):
+    def send_json(self, status, value, extra_headers=None):
         body = json_bytes(value)
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        for key, value in (extra_headers or {}).items(): self.send_header(key, value)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -135,8 +137,15 @@ class Handler(BaseHTTPRequestHandler):
         value = self.headers.get("Authorization", "")
         return value[7:] if value.startswith("Bearer ") else ""
 
+    def session_token(self):
+        if self.bearer(): return self.bearer()
+        cookie = SimpleCookie()
+        try: cookie.load(self.headers.get("Cookie", ""))
+        except Exception: return ""
+        return cookie["ms_session"].value if "ms_session" in cookie else ""
+
     def require_profile(self):
-        row = get_profile(self.bearer())
+        row = get_profile(self.session_token())
         if not row:
             self.send_json(401, {"ok":False,"error":"unauthorized"})
             return None
@@ -232,18 +241,19 @@ class Handler(BaseHTTPRequestHandler):
                 if row["account_status"] != "active":
                     self.send_json(403, {"ok":False,"error":"account_"+row["account_status"]}); return
                 token = issue_session(sub)
-                self.send_json(200, {"ok":True,"token":token,"profile":profile_dict(row)})
+                cookie = "ms_session=%s; Path=/; Max-Age=%s; HttpOnly; Secure; SameSite=Lax" % (token, SESSION_SECONDS)
+                self.send_json(200, {"ok":True,"profile":profile_dict(row)}, {"Set-Cookie":cookie})
             except urllib.error.HTTPError as e:
                 self.send_json(401, {"ok":False,"error":"google_token_rejected"})
             except Exception as e:
                 self.send_json(400, {"ok":False,"error":str(e)})
             return
         if path == "/api/v2/auth/logout":
-            token = self.bearer()
+            token = self.session_token()
             if token:
                 with connect() as db:
                     db.execute("DELETE FROM sessions WHERE token_hash=?", (hashlib.sha256(token.encode()).hexdigest(),))
-            self.send_json(200, {"ok":True})
+            self.send_json(200, {"ok":True}, {"Set-Cookie":"ms_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax"})
             return
         if path == "/api/v2/admin/profile":
             supplied = self.headers.get("X-Admin-Token", "")
@@ -268,6 +278,8 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 self.send_json(400, {"ok":False,"error":str(e)})
             return
+        if path.startswith("/api/v1/") or path.startswith("/rest/v1/"):
+            self.proxy_legacy(); return
         self.send_json(404, {"ok":False,"error":"not_found"})
 
     def proxy_legacy(self):

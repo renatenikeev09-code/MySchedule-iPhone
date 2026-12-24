@@ -1,7 +1,7 @@
 name: J5 native migration checks
 on:
   push:
-    branches: [j5-native-migration]
+    branches: [j5-native-migration, j5-preserve-current-ui]
   pull_request:
     branches: [main]
 jobs:

@@ -83,8 +83,7 @@ def archive_rows(date, class_name=None):
     Live J5 rows win when the same date/class exists in both sources.
     """
     merged = {}
-    params = {"select":"schedule_date,class_name,lessons", "schedule_date":"eq."+date,
-              "order":"class_name.asc"}
+    params = {"select":"schedule_date,class_name,lessons", "schedule_date":"eq."+date}
     if class_name:
         params["class_name"] = "eq."+class_name
     try:

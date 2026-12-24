@@ -75,10 +75,11 @@ echo "[1/7] Downloading and validating the J5 gateway and PWA..."
 STAGE="$NATIVE/stage-$STAMP"
 mkdir -p "$STAGE/web"
 curl -fsSL "$RAW/server.py" -o "$STAGE/server.py"
+curl -fsSL "$RAW/migrate_archive.py" -o "$STAGE/migrate_archive.py"
 for f in app.js index.html style.css sw.js icon.svg manifest.webmanifest; do
   curl -fsSL "$RAW/web/$f" -o "$STAGE/web/$f"
 done
-python -m py_compile "$STAGE/server.py"
+python -m py_compile "$STAGE/server.py" "$STAGE/migrate_archive.py"
 python -m json.tool "$STAGE/web/manifest.webmanifest" >/dev/null
 if grep -Rni supabase "$STAGE/web"; then fail "Supabase reference found in the new PWA."; fi
 
@@ -153,7 +154,14 @@ NGINX_BACKUP="$(cat "$NATIVE/nginx_backup_path")"
 
 echo "[5/7] Installing the gateway files and adding the startup hook..."
 cp "$STAGE/server.py" "$NATIVE/server.py"
+cp "$STAGE/migrate_archive.py" "$NATIVE/migrate_archive.py"
 cp "$STAGE/web/"* "$NATIVE/web/"
+mkdir -p "$NATIVE/data"
+echo "[5/7] Importing the 17-row Supabase timetable archive snapshot into local SQLite..."
+MIGRATION_RESULT="$(python "$NATIVE/migrate_archive.py" "$NATIVE/data/myschedule.sqlite3")"
+echo "$MIGRATION_RESULT" | grep -q '"ok": true' || fail "Local archive import did not return ok:true."
+echo "$MIGRATION_RESULT"
+rm -f "$NATIVE/migrate_archive.py"
 rm -rf "$STAGE"
 if ! grep -q "BEGIN MYSCHEDULE J5 NATIVE" "$BOOT"; then
 cat >> "$BOOT" <<'EOF'

@@ -80,8 +80,9 @@ try:
     status, cfg = get("/api/v2/config")
     assert status == 200 and cfg["google_client_id"] == "test-client.apps.googleusercontent.com"
     assert "admin_token" not in json.dumps(cfg) and "client_api_key" not in json.dumps(cfg)
-    status, page = get("/")
-    assert status == 200
+    page_req = urllib.request.urlopen("http://127.0.0.1:18767/", timeout=5)
+    page = page_req.read().decode("utf-8")
+    assert page_req.status == 200 and "<html" in page.lower()
 
     now = 1_798_000_000
     with gateway.connect() as db:

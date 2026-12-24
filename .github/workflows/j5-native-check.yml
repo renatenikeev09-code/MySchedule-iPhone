@@ -1,0 +1,25 @@
+name: J5 native migration checks
+on:
+  push:
+    branches: [j5-native-migration]
+  pull_request:
+    branches: [main]
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Compile Python gateway
+        run: python -m py_compile j5-native/server.py
+      - name: Check browser JavaScript
+        run: node --check j5-native/web/app.js
+      - name: Validate manifest
+        run: python -m json.tool j5-native/web/manifest.webmanifest >/dev/null
+      - name: Ensure PWA has no Supabase dependency
+        run: '! grep -Rni supabase j5-native/web'

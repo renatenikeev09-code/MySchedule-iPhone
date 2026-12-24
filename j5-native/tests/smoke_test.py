@@ -60,31 +60,45 @@ app = ThreadingHTTPServer(("127.0.0.1", 18767), gateway.Handler)
 threading.Thread(target=legacy.serve_forever, daemon=True).start()
 threading.Thread(target=app.serve_forever, daemon=True).start()
 
-def get(path, cookie=None):
-    req = urllib.request.Request("http://127.0.0.1:18767" + path,
-                                 headers={"Cookie": cookie} if cookie else {})
+def get(path, cookie=None, token=None):
+    headers = {"Cookie": cookie} if cookie else {}
+    if token: headers["Authorization"] = "Bearer " + token
+    req = urllib.request.Request("http://127.0.0.1:18767" + path, headers=headers)
     with urllib.request.urlopen(req, timeout=5) as res:
         return res.status, json.loads(res.read().decode())
 
 def post(path, payload, headers=None):
     h = {"Content-Type": "application/json"}
     h.update(headers or {})
+    data = json.dumps(payload).encode() if payload is not None else None
     req = urllib.request.Request("http://127.0.0.1:18767" + path,
-                                 data=json.dumps(payload).encode(), headers=h, method="POST")
+                                 data=data, headers=h, method="POST")
     with urllib.request.urlopen(req, timeout=5) as res:
-        return res.status, json.loads(res.read().decode()), res.headers
+        raw = res.read().decode()
+        return res.status, json.loads(raw) if raw else {}, res.headers
+
+def patch(path, payload, token):
+    req = urllib.request.Request("http://127.0.0.1:18767" + path,
+        data=json.dumps(payload).encode(),
+        headers={"Authorization":"Bearer "+token,"Content-Type":"application/json","Prefer":"return=minimal"},
+        method="PATCH")
+    with urllib.request.urlopen(req, timeout=5) as res:
+        raw = res.read().decode()
+        return res.status, json.loads(raw) if raw else {}
 
 try:
     status, health = get("/health")
     assert status == 200 and health["ok"] is True
     status, cfg = get("/api/v2/config")
     assert status == 200 and cfg["google_client_id"] == "test-client.apps.googleusercontent.com"
-    for private_path in ("/rest/v1/school_schedule_current", "/api/v1/schedule/current"):
-        try:
-            get(private_path)
-            raise AssertionError("Legacy API passthrough must not be public")
-        except urllib.error.HTTPError as error:
-            assert error.code == 404
+    status, public_current = get("/rest/v1/school_schedule_current")
+    assert status == 200 and public_current[0]["schedule_switch_time"] == "14:15:00"
+    # The old generic APIs remain private; only the narrow timetable read routes are public.
+    try:
+        get("/api/v1/schedule/current")
+        raise AssertionError("Legacy API passthrough must not be public")
+    except urllib.error.HTTPError as error:
+        assert error.code == 404
     assert "admin_token" not in json.dumps(cfg) and "client_api_key" not in json.dumps(cfg)
     page_req = urllib.request.urlopen("http://127.0.0.1:18767/", timeout=5)
     page = page_req.read().decode("utf-8")
@@ -94,8 +108,8 @@ try:
     with gateway.connect() as db:
         db.execute("""INSERT INTO profiles(google_sub,email,display_name,role,account_status,class_name,
                       teacher_subject,created_at,updated_at)
-                      VALUES(?,?,?,?,?,?,?,?,?)""",
-                   ("test-sub", "student@example.invalid", "Test Student", "student", "active", "6-3", "", now, now))
+                      VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                   ("test-sub", "11111111-1111-4111-8111-111111111111", "student@example.invalid", "Test Student", "student", "active", "6-3", "", now, now))
     token = gateway.issue_session("test-sub")
     cookie = "ms_session=" + token
 
@@ -126,7 +140,54 @@ try:
     except urllib.error.HTTPError as error:
         assert error.code == 401
 
-    print("ok:true - health, config secrecy, static PWA, session, schedule proxy, teacher gate, admin update, logout")
+    # The original Android APK's Supabase-shaped account and profile contract.
+    status, signup, _ = post("/auth/v1/signup", {
+        "email":"native@example.invalid", "password":"correct horse battery staple",
+        "data":{"display_name":"Native Test","requested_role":"teacher","class_name":"6-3",
+                "commute_enabled":True,"commute_weekdays":[1,3],"transport_mode":"bus",
+                "origin_stop":"A","destination_stop":"B","route_number":"64"}
+    })
+    assert status == 200 and signup["access_token"] and signup["refresh_token"]
+    native_token = signup["access_token"]
+    native_id = signup["user"]["id"]
+    assert signup["user"]["email"] == "native@example.invalid"
+    status, native_profile = get("/rest/v1/profiles?select=id,display_name,role,requested_role,account_status,class_name,teacher_subject,commute_enabled,commute_weekdays,transport_mode,origin_stop,destination_stop,route_number&id=eq."+native_id,
+                                 token=native_token)
+    assert status == 200 and native_profile[0]["role"] == "student"
+    assert native_profile[0]["requested_role"] == "teacher" and native_profile[0]["commute_weekdays"] == [1,3]
+    status, _ = patch("/rest/v1/profiles?id=eq."+native_id, {
+        "commute_enabled":False,"commute_weekdays":[2,4],"transport_mode":"tram",
+        "origin_stop":"C","destination_stop":"D","route_number":"10"
+    }, native_token)
+    assert status == 204
+    status, native_profile = get("/rest/v1/profiles?select=commute_enabled,commute_weekdays,transport_mode&id=eq."+native_id,
+                                 token=native_token)
+    assert status == 200 and native_profile[0]["commute_enabled"] is False
+    assert native_profile[0]["commute_weekdays"] == [2,4]
+    status, password_login, _ = post("/auth/v1/token?grant_type=password", {
+        "email":"native@example.invalid","password":"correct horse battery staple"
+    })
+    assert status == 200 and password_login["access_token"]
+    status, refresh, _ = post("/auth/v1/token?grant_type=refresh_token", {"refresh_token":password_login["refresh_token"]})
+    assert status == 200 and refresh["access_token"]
+    try:
+        post("/auth/v1/token?grant_type=password", {"email":"native@example.invalid","password":"wrong"})
+        raise AssertionError("Wrong password was accepted")
+    except urllib.error.HTTPError as error:
+        assert error.code == 400
+    status, _ = post("/auth/v1/logout", None, {"Authorization":"Bearer "+refresh["access_token"]})
+    assert status == 204
+    try:
+        get("/rest/v1/profiles?select=*&id=eq."+native_id, token=refresh["access_token"])
+        raise AssertionError("Logged-out session remained valid")
+    except urllib.error.HTTPError as error:
+        assert error.code == 401
+    try:
+        post("/auth/v1/recover", {"email":"native@example.invalid"})
+        raise AssertionError("SMTP-less recovery was falsely reported as successful")
+    except urllib.error.HTTPError as error:
+        assert error.code == 503
+    print("ok:true - health, config secrecy, PWA, public timetable read, private legacy routes, sessions, schedule proxy, teacher gate, admin update, native signup/signin, profile PATCH, refresh rotation, logout, SMTP-safe recovery")
 finally:
     app.shutdown()
     legacy.shutdown()

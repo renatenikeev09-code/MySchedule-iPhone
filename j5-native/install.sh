@@ -135,11 +135,7 @@ sleep 2
 LOCAL="$(curl -fsS --max-time 5 http://127.0.0.1:8767/health || true)"
 echo "$LOCAL" | grep -q '"ok":true' || { tail -n 40 "$LOGS/server.log"; fail "Native gateway did not return ok:true."; }
 nginx -t
-if pgrep -f 'nginx: master process' >/dev/null 2>&1; then
-  nginx -s reload
-else
-  nginx
-fi
+if nginx -s reload >/dev/null 2>&1; then :; else nginx; fi
 sleep 1
 
 echo "[6/6] Checking HTTPS through local Nginx."

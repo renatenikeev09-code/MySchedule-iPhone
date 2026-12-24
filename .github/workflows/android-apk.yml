@@ -45,13 +45,8 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace :app:assembleDebug
         working-directory: android
-      - name: Print debug signing certificate SHA-1
-        run: |
-          if [ -f "$HOME/.android/debug.keystore" ]; then
-            keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android | grep -E 'SHA1:'
-          else
-            echo "Debug keystore not found; signing fingerprint will be available after Gradle creates it."
-          fi
+      - name: Print debug signing certificate fingerprints
+        run: "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """Native MySchedule gateway for J5. Python stdlib only; preserves the legacy API on :8766."""
 from __future__ import annotations
-import hashlib, hmac, json, os, secrets, sqlite3, time, urllib.parse, urllib.request, urllib.error
+import hashlib, hmac, json, os, secrets, sqlite3, time, urllib.parse, urllib.request, urllib.error, sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from http.cookies import SimpleCookie
 from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+import native_compat
 DATA = Path(os.environ.get("MYSCHEDULE_DATA_DIR", str(ROOT / "data")))
 DATA.mkdir(parents=True, exist_ok=True)
 DB = DATA / "myschedule.sqlite3"
@@ -60,6 +63,7 @@ def init_db():
           PRIMARY KEY(schedule_date,class_name)
         );
         """)
+    native_compat.init_schema(globals())
 
 def json_bytes(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -194,6 +198,8 @@ class Handler(BaseHTTPRequestHandler):
         return row
 
     def do_GET(self):
+        if native_compat.handle_get(self, globals()):
+            return
         parsed = urllib.parse.urlsplit(self.path)
         path, q = parsed.path, urllib.parse.parse_qs(parsed.query)
         if path == "/health":
@@ -260,6 +266,8 @@ class Handler(BaseHTTPRequestHandler):
         self.serve_static(path)
 
     def do_POST(self):
+        if native_compat.handle_post(self, globals()):
+            return
         path = urllib.parse.urlsplit(self.path).path
         if path == "/api/v2/auth/google":
             try:
@@ -321,6 +329,11 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(400, {"ok":False,"error":str(e)})
             return
         # No public passthrough to the legacy API.
+        self.send_json(404, {"ok":False,"error":"not_found"})
+
+    def do_PATCH(self):
+        if native_compat.handle_post(self, globals()):
+            return
         self.send_json(404, {"ok":False,"error":"not_found"})
 
     def proxy_legacy(self):

@@ -175,7 +175,7 @@ try:
         raise AssertionError("Wrong password was accepted")
     except urllib.error.HTTPError as error:
         assert error.code == 400
-    status, _ = post("/auth/v1/logout", None, {"Authorization":"Bearer "+refresh["access_token"]})
+    status, _, _ = post("/auth/v1/logout", None, {"Authorization":"Bearer "+refresh["access_token"]})
     assert status == 204
     try:
         get("/rest/v1/profiles?select=*&id=eq."+native_id, token=refresh["access_token"])

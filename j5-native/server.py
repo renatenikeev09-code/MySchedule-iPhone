@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Native MySchedule gateway for J5. Python stdlib only; preserves the legacy API on :8766."""
 from __future__ import annotations
-import hashlib, json, os, secrets, sqlite3, time, urllib.parse, urllib.request, urllib.error
+import hashlib, hmac, json, os, secrets, sqlite3, time, urllib.parse, urllib.request, urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from datetime import datetime, timezone
@@ -22,7 +22,7 @@ def load_config():
         data = {}
     return {
         "google_client_id": os.environ.get("MYSCHEDULE_GOOGLE_CLIENT_ID", data.get("google_client_id", "")),
-        "client_api_key": os.environ.get("MYSCHEDULE_CLIENT_API_KEY", data.get("client_api_key", "")),
+        "client_api_key": os.environ.get("MYSCHEDULE_CLIENT_API_KEY", data.get("client_api_key", "")),\n        "admin_token": os.environ.get("MYSCHEDULE_ADMIN_TOKEN", data.get("admin_token", "")),
     }
 CFG = load_config()
 
@@ -243,6 +243,29 @@ class Handler(BaseHTTPRequestHandler):
                 with connect() as db:
                     db.execute("DELETE FROM sessions WHERE token_hash=?", (hashlib.sha256(token.encode()).hexdigest(),))
             self.send_json(200, {"ok":True})
+            return
+        if path == "/api/v2/admin/profile":
+            supplied = self.headers.get("X-Admin-Token", "")
+            if not CFG["admin_token"] or not hmac.compare_digest(supplied, CFG["admin_token"]):
+                self.send_json(401, {"ok":False,"error":"admin_unauthorized"}); return
+            try:
+                payload = self.body_json()
+                email = str(payload.get("email", "")).strip().lower()
+                role = str(payload.get("role", "student"))
+                status = str(payload.get("account_status", "active"))
+                class_name = str(payload.get("class_name", "6-3"))
+                subject = str(payload.get("teacher_subject", ""))
+                if not email or role not in ("student","teacher") or status not in ("active","pending","rejected"):
+                    raise ValueError("Invalid profile fields.")
+                if class_name not in ("3","4","5-1","5-2","6-1","6-2","6-3","7-1","7-2","8-1","8-2","9-1","9-2","10-1","10-2","11-1","11-2"):
+                    raise ValueError("Invalid class_name.")
+                with connect() as db:
+                    cur = db.execute("UPDATE profiles SET role=?,account_status=?,class_name=?,teacher_subject=?,updated_at=? WHERE email=?",
+                                     (role,status,class_name,subject,int(time.time()),email))
+                    if cur.rowcount != 1: raise ValueError("Profile not found; sign in with Google once first.")
+                self.send_json(200, {"ok":True,"updated":True})
+            except Exception as e:
+                self.send_json(400, {"ok":False,"error":str(e)})
             return
         self.send_json(404, {"ok":False,"error":"not_found"})
 

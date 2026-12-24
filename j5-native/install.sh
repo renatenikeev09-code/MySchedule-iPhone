@@ -71,7 +71,7 @@ print("J5 archive API: ok; rows for payload date:",len(archive))
 PYCHECK
 
 mkdir -p "$NATIVE/web" "$LOGS"
-echo "[1/7] Downloading and validating the J5 gateway and PWA..."
+echo "[1/8] Downloading and validating the J5 gateway and PWA..."
 STAGE="$NATIVE/stage-$STAMP"
 mkdir -p "$STAGE/web"
 curl -fsSL "$RAW/server.py" -o "$STAGE/server.py"
@@ -83,7 +83,7 @@ python -m py_compile "$STAGE/server.py" "$STAGE/migrate_archive.py"
 python -m json.tool "$STAGE/web/manifest.webmanifest" >/dev/null
 if grep -Rni supabase "$STAGE/web"; then fail "Supabase reference found in the new PWA."; fi
 
-echo "[2/7] Checking Google sign-in configuration..."
+echo "[2/8] Checking Google sign-in configuration..."
 CURRENT_ID="$(python -c 'import json,sys; print(json.load(open(sys.argv[1])).get("google_client_id",""))' "$CONFIG")"
 if [ -n "$CURRENT_ID" ]; then
   echo "Google Client ID already exists. It will be preserved."
@@ -107,11 +107,11 @@ tmp.replace(p)
 PY
 fi
 
-echo "[3/7] Backing up startup configuration..."
+echo "[3/8] Backing up startup configuration..."
 BOOT_BACKUP="$BOOT.pre-j5-native-$STAMP"
 cp -p "$BOOT" "$BOOT_BACKUP"
 
-echo "[4/7] Finding exactly one Nginx upstream and preserving its original file..."
+echo "[4/8] Finding exactly one Nginx upstream and preserving its original file..."
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 PREFIX="$PREFIX" HTTPS="$HTTPS" NATIVE="$NATIVE" STAMP="$STAMP" python - <<'PY'
 import os, pathlib, shutil, sys
@@ -152,7 +152,7 @@ PY
 NGINX_CONF="$(cat "$NATIVE/nginx_conf_path")"
 NGINX_BACKUP="$(cat "$NATIVE/nginx_backup_path")"
 
-echo "[5/7] Installing the gateway files and adding the startup hook..."
+echo "[5/8] Installing the gateway files and adding the startup hook..."
 cp "$STAGE/server.py" "$NATIVE/server.py"
 cp "$STAGE/migrate_archive.py" "$NATIVE/migrate_archive.py"
 cp "$STAGE/web/"* "$NATIVE/web/"

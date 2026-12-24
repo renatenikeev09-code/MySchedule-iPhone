@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 umask 077
 
-RAW="https://raw.githubusercontent.com/renatenikeev09/MySchedule-iPhone/j5-native-migration/j5-native"
+RAW="https://raw.githubusercontent.com/renatenikeev09-code/MySchedule-iPhone/j5-native-migration/j5-native"
 HTTPS="$HOME/myschedule_https"
 NATIVE="$HTTPS/native"
 SERVER_DIR="$HOME/DEREVNYA_MySchedule/DEREVNYA_MySchedule_Server"
@@ -41,6 +41,12 @@ command -v nginx >/dev/null 2>&1 || fail "Nginx is not installed."
 [ -f "$CONFIG" ] || fail "Existing J5 server config not found: $CONFIG"
 [ -f "$BOOT" ] || fail "Existing Termux:Boot startup script not found: $BOOT"
 [ -d "$SERVER_DIR" ] || fail "Existing schedule server directory not found."
+python - "$CONFIG" <<'PYCFG'
+import json,sys
+c=json.load(open(sys.argv[1],encoding="utf-8"))
+if not c.get("client_api_key"): raise SystemExit("ERROR: client_api_key is missing in the existing server config.")
+if not c.get("admin_token"): raise SystemExit("ERROR: admin_token is missing in the existing server config.")
+PYCFG
 curl -fsS --max-time 4 http://127.0.0.1:8766/health >/dev/null || fail "Existing schedule API on 127.0.0.1:8766 is not responding. Start the old server first."
 
 mkdir -p "$NATIVE/web" "$LOGS"

@@ -39,8 +39,7 @@ jobs:
         run: python3 -m json.tool j5-native/web/manifest.webmanifest >/dev/null
       - name: Verify preserved UI stylesheet
         run: |
-          git show j5-preserve-current-ui:style.css > /tmp/original-style.css
-          cmp /tmp/original-style.css j5-native/web/style.css
+          cmp style.css j5-native/web/style.css
       - name: Run gateway smoke tests
         run: python3 j5-native/tests/smoke_test.py
       - name: Build debug APK

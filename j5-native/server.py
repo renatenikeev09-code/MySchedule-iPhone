@@ -22,7 +22,8 @@ def load_config():
         data = {}
     return {
         "google_client_id": os.environ.get("MYSCHEDULE_GOOGLE_CLIENT_ID", data.get("google_client_id", "")),
-        "client_api_key": os.environ.get("MYSCHEDULE_CLIENT_API_KEY", data.get("client_api_key", "")),\n        "admin_token": os.environ.get("MYSCHEDULE_ADMIN_TOKEN", data.get("admin_token", "")),
+        "client_api_key": os.environ.get("MYSCHEDULE_CLIENT_API_KEY", data.get("client_api_key", "")),
+        "admin_token": os.environ.get("MYSCHEDULE_ADMIN_TOKEN", data.get("admin_token", "")),
     }
 CFG = load_config()
 

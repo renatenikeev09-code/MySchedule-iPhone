@@ -79,6 +79,12 @@ try:
     assert status == 200 and health["ok"] is True
     status, cfg = get("/api/v2/config")
     assert status == 200 and cfg["google_client_id"] == "test-client.apps.googleusercontent.com"
+    for private_path in ("/rest/v1/school_schedule_current", "/api/v1/schedule/current"):
+        try:
+            get(private_path)
+            raise AssertionError("Legacy API passthrough must not be public")
+        except urllib.error.HTTPError as error:
+            assert error.code == 404
     assert "admin_token" not in json.dumps(cfg) and "client_api_key" not in json.dumps(cfg)
     page_req = urllib.request.urlopen("http://127.0.0.1:18767/", timeout=5)
     page = page_req.read().decode("utf-8")

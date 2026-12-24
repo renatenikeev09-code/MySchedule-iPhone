@@ -124,6 +124,12 @@ ARCHIVE="$(curl -fsS --max-time 10 --resolve "$HOST:18443:127.0.0.1" "$HTTPS_BAS
 printf '%s' "$ARCHIVE" | python -c 'import json,sys; d=json.load(sys.stdin); assert isinstance(d,list); print("archive API:",len(d),"rows")'
 CONFIG="$(curl -fsS --max-time 10 --resolve "$HOST:18443:127.0.0.1" "$HTTPS_BASE/api/v2/config" || true)"
 printf '%s' "$CONFIG" | python -c 'import json,sys; d=json.load(sys.stdin); assert d.get("ok") is True; print("Google client ID:", "configured" if d.get("google_client_id") else "missing")'
+PUBLIC_HEALTH="$(curl -fsS --max-time 10 "https://$HOST/health" 2>/dev/null || true)"
+if echo "$PUBLIC_HEALTH" | grep -q '"ok":true'; then
+  echo "External HTTPS on the standard port 443: ok:true"
+else
+  echo "WARNING: public port 443 was not verified from inside Termux; the local TLS listener on 18443 passed."
+fi
 
 echo "[5/5] Checking the Google PKCE login page..."
 CHALLENGE="abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ"

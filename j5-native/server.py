@@ -222,8 +222,10 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 self.send_json(502, {"ok":False,"error":str(e)})
             return
+        # Legacy API credentials stay server-side. Never expose the old REST/API
+        # proxy as a public passthrough from the internet-facing gateway.
         if path.startswith("/api/v1/") or path.startswith("/rest/v1/"):
-            self.proxy_legacy()
+            self.send_json(404, {"ok":False,"error":"not_found"})
             return
         self.serve_static(path)
 
@@ -288,8 +290,7 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 self.send_json(400, {"ok":False,"error":str(e)})
             return
-        if path.startswith("/api/v1/") or path.startswith("/rest/v1/"):
-            self.proxy_legacy(); return
+        # No public passthrough to the legacy API.
         self.send_json(404, {"ok":False,"error":"not_found"})
 
     def proxy_legacy(self):

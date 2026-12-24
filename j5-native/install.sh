@@ -8,13 +8,14 @@ SERVER_DIR="$HOME/DEREVNYA_MySchedule/DEREVNYA_MySchedule_Server"
 CONFIG="$SERVER_DIR/config.json"
 BOOT="$HOME/.termux/boot/20-myschedule"
 LOGS="$NATIVE/logs"
-NGINX_STATE="$NATIVE/nginx_state.txt"
+NGINX_CONF_PATH="$NATIVE/nginx_conf_path"
+NGINX_BACKUP_PATH="$NATIVE/nginx_backup_path"
 
 fail(){ echo "ERROR: $*" >&2; exit 1; }
 rollback_nginx(){
-  if [ -f "$NGINX_STATE" ]; then
-    CONF="$(sed -n '1p' "$NGINX_STATE")"
-    BACKUP="$(sed -n '2p' "$NGINX_STATE")"
+  if [ -f "$NGINX_CONF_PATH" ] && [ -f "$NGINX_BACKUP_PATH" ]; then
+    CONF="$(cat "$NGINX_CONF_PATH")"
+    BACKUP="$(cat "$NGINX_BACKUP_PATH")"
     if [ -f "$CONF" ] && [ -f "$BACKUP" ]; then
       cp "$BACKUP" "$CONF"
       nginx -t >/dev/null 2>&1 && nginx -s reload >/dev/null 2>&1 || true
@@ -97,7 +98,8 @@ else:
     print("8766 matches:",[(str(p),n) for p,n in hits_old],file=sys.stderr)
     print("8767 matches:",[(str(p),n) for p,n in hits_new],file=sys.stderr)
     sys.exit(2)
-pathlib.Path(os.environ["HTTPS"],"native","nginx_state.txt").write_text(str(p)+"\\n"+str(backup)+"\\n","utf-8")
+pathlib.Path(os.environ["HTTPS"],"native","nginx_conf_path").write_text(str(p),"utf-8")
+pathlib.Path(os.environ["HTTPS"],"native","nginx_backup_path").write_text(str(backup),"utf-8")
 print("Nginx config:",p)
 print("Backup:",backup)
 PY

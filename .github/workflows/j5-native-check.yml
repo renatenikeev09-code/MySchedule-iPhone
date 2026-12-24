@@ -19,7 +19,7 @@ jobs:
         run: python -m py_compile j5-native/server.py
       - name: Check browser JavaScript
         run: node --check j5-native/web/app.js
-      - name: Validate manifest
+      - name: Check Termux installer syntax\n        run: bash -n j5-native/install.sh\n      - name: Validate manifest
         run: python -m json.tool j5-native/web/manifest.webmanifest >/dev/null
       - name: Ensure PWA has no Supabase dependency
         run: '! grep -Rni supabase j5-native/web'

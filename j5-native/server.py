@@ -52,6 +52,13 @@ def init_db():
           FOREIGN KEY(google_sub) REFERENCES profiles(google_sub) ON DELETE CASCADE
         );
         CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
+        CREATE TABLE IF NOT EXISTS schedule_archive (
+          schedule_date TEXT NOT NULL, class_name TEXT NOT NULL,
+          lessons_json TEXT NOT NULL,
+          source TEXT NOT NULL DEFAULT 'j5',
+          imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          PRIMARY KEY(schedule_date,class_name)
+        );
         """)
 
 def json_bytes(value):
@@ -69,6 +76,39 @@ def legacy_get(path, params):
     })
     with urllib.request.urlopen(req, timeout=12) as res:
         return json.loads(res.read().decode("utf-8"))
+
+
+def archive_rows(date, class_name=None):
+    """Merge the live J5 archive with the one-time imported legacy snapshot.
+    Live J5 rows win when the same date/class exists in both sources.
+    """
+    merged = {}
+    params = {"select":"schedule_date,class_name,lessons", "schedule_date":"eq."+date,
+              "order":"class_name.asc"}
+    if class_name:
+        params["class_name"] = "eq."+class_name
+    try:
+        for row in legacy_get("/rest/v1/school_schedule_archive", params):
+            key = (str(row.get("schedule_date","")), str(row.get("class_name","")))
+            if key[0] and key[1]:
+                merged[key] = row
+    except Exception:
+        # A local snapshot remains usable if the legacy archive endpoint is unavailable.
+        pass
+    with connect() as db:
+        if class_name:
+            local = db.execute("SELECT schedule_date,class_name,lessons_json FROM schedule_archive WHERE schedule_date=? AND class_name=?",
+                               (date,class_name)).fetchall()
+        else:
+            local = db.execute("SELECT schedule_date,class_name,lessons_json FROM schedule_archive WHERE schedule_date=? ORDER BY class_name",
+                               (date,)).fetchall()
+    for row in local:
+        key = (row["schedule_date"], row["class_name"])
+        if key not in merged:
+            try: lessons = json.loads(row["lessons_json"])
+            except Exception: lessons = []
+            merged[key] = {"schedule_date":key[0],"class_name":key[1],"lessons":lessons}
+    return [merged[k] for k in sorted(merged)]
 
 def verify_google_id_token(token):
     if not CFG["google_client_id"]:
@@ -177,10 +217,7 @@ class Handler(BaseHTTPRequestHandler):
                     current = legacy_get("/rest/v1/school_schedule_current", {
                         "select":"schedule_data,schedule_switch_time,updated_at","id":"eq.1"
                     })
-                    archive = legacy_get("/rest/v1/school_schedule_archive", {
-                        "select":"lessons","schedule_date":"eq."+(q.get("date") or [datetime.now().date().isoformat()])[0],
-                        "class_name":"eq."+cls
-                    })
+                    archive = archive_rows((q.get("date") or [datetime.now().date().isoformat()])[0], cls)
                     self.send_json(200, {"ok":True,"class_name":cls,"current":current[0] if current else None,
                                          "archive":archive[0] if archive else None})
                     return
@@ -189,10 +226,7 @@ class Handler(BaseHTTPRequestHandler):
                     if row["role"] == "student": cls = row["class_name"]
                     date = (q.get("date") or [""])[0]
                     if not date: raise ValueError("date is required")
-                    data = legacy_get("/rest/v1/school_schedule_archive", {
-                        "select":"schedule_date,class_name,lessons","schedule_date":"eq."+date,
-                        "class_name":"eq."+cls
-                    })
+                    data = archive_rows(date, cls)
                     self.send_json(200, {"ok":True,"items":data})
                     return
                 if path == "/api/v2/teacher/archive":
@@ -200,10 +234,7 @@ class Handler(BaseHTTPRequestHandler):
                         self.send_json(403, {"ok":False,"error":"teacher_only"}); return
                     date = (q.get("date") or [""])[0]
                     if not date: raise ValueError("date is required")
-                    data = legacy_get("/rest/v1/school_schedule_archive", {
-                        "select":"schedule_date,class_name,lessons","schedule_date":"eq."+date,
-                        "order":"class_name.asc"
-                    })
+                    data = archive_rows(date)
                     # Preserve the old teacher view fallback when the archive has no rows yet.
                     if not data:
                         current = legacy_get("/rest/v1/school_schedule_current", {

@@ -225,8 +225,8 @@ def _handle_auth_get(handler, g, path, query):
 const clientId="{cid}", redirectTo="{rt}", challenge="{ch}";
 function report(s){{document.getElementById('status').textContent=s;}}
 async function onCredential(response){{report('Проверяем аккаунт…');try{{const r=await fetch('/auth/v1/google/credential',{{method:'POST',headers:{{'Content-Type':'application/json'}},body:JSON.stringify({{credential:response.credential,redirect_to:redirectTo,code_challenge:challenge}})}});const d=await r.json();if(!r.ok||!d.redirect)throw new Error(d.message||d.error||'Не удалось выполнить вход');location.href=d.redirect;}}catch(e){{report(e.message||'Ошибка входа');}}}}
-function init(){{if(!window.google||!google.accounts){{report('Google Sign-In не загрузился. Проверь подключение к интернету.');return;}}google.accounts.id.initialize({{client_id:clientId,callback:onCredential,auto_select:false,cancel_on_tap_outside:true}});google.accounts.id.renderButton(document.getElementById('google'),{{theme:'outline',size:'large',shape:'pill',text:'continue_with',locale:'ru'}});}}
-window.addEventListener('load',()=>setTimeout(init,250));
+function init(attempt=0){{if(!window.google||!google.accounts){{if(attempt<30){{setTimeout(()=>init(attempt+1),500);return;}}report('Google Sign-In не загрузился. Проверь подключение к интернету.');return;}}google.accounts.id.initialize({{client_id:clientId,callback:onCredential,auto_select:false,cancel_on_tap_outside:true}});google.accounts.id.renderButton(document.getElementById('google'),{{theme:'outline',size:'large',shape:'pill',text:'continue_with',locale:'ru'}});}}
+window.addEventListener('load',()=>init());
 </script></body></html>'''
         data = page.encode("utf-8")
         handler.send_response(200)

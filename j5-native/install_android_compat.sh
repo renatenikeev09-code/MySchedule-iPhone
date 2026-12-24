@@ -86,10 +86,10 @@ grep -q "def handle_post" "$STAGE/native_compat.py" || fail "Compatibility modul
 echo "[2/5] Installing the files (the old schedule database is backed up)..."
 cp "$STAGE/server.py" "$SERVER.new"
 cp "$STAGE/native_compat.py" "$MODULE.new"
+UPDATED=1
 mv "$SERVER.new" "$SERVER"
 mv "$MODULE.new" "$MODULE"
 rm -rf "$STAGE"
-UPDATED=1
 
 echo "[3/5] Restarting only the native gateway on port 8767..."
 if [ -f "$PIDFILE" ]; then

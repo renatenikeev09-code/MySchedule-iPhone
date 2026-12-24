@@ -8,8 +8,19 @@ SERVER_DIR="$HOME/DEREVNYA_MySchedule/DEREVNYA_MySchedule_Server"
 CONFIG="$SERVER_DIR/config.json"
 BOOT="$HOME/.termux/boot/20-myschedule"
 LOGS="$NATIVE/logs"
+NGINX_STATE="$NATIVE/nginx_state.txt"
 
 fail(){ echo "ERROR: $*" >&2; exit 1; }
+rollback_nginx(){
+  if [ -f "$NGINX_STATE" ]; then
+    CONF="$(sed -n '1p' "$NGINX_STATE")"
+    BACKUP="$(sed -n '2p' "$NGINX_STATE")"
+    if [ -f "$CONF" ] && [ -f "$BACKUP" ]; then
+      cp "$BACKUP" "$CONF"
+      nginx -t >/dev/null 2>&1 && nginx -s reload >/dev/null 2>&1 || true
+    fi
+  fi
+}
 command -v curl >/dev/null 2>&1 || fail "curl is not installed."
 command -v python >/dev/null 2>&1 || fail "python is not installed."
 command -v nginx >/dev/null 2>&1 || fail "nginx is not installed."
@@ -62,19 +73,36 @@ for root in roots:
         try: s=p.read_text("utf-8")
         except Exception: continue
         if needle in s: hits.extend([(p,s.count(needle))])
-if len(hits)!=1 or hits[0][1]!=1:
-    print("Could not identify exactly one Nginx config containing the expected legacy upstream.",file=sys.stderr)
-    print("Matching config count:",len(hits),file=sys.stderr)
-    for p,n in hits: print(str(p), "matches:",n,file=sys.stderr)
+needle_new="proxy_pass http://127.0.0.1:8767;"
+hits_old=[]; hits_new=[]
+for root in roots:
+    if not root.exists(): continue
+    for p in root.rglob("*.conf"):
+        if ".bak" in p.name or ".pre-j5-native" in p.name: continue
+        try: s=p.read_text("utf-8")
+        except Exception: continue
+        if needle in s: hits_old.append((p,s.count(needle)))
+        if needle_new in s: hits_new.append((p,s.count(needle_new)))
+if len(hits_old)==1 and hits_old[0][1]==1 and not hits_new:
+    p=hits_old[0][0]
+    backup=p.with_name(p.name+".pre-j5-native.bak")
+    if not backup.exists(): shutil.copy2(p,backup)
+    p.write_text(p.read_text("utf-8").replace(needle,needle_new,1),"utf-8")
+elif len(hits_new)==1 and hits_new[0][1]==1 and not hits_old:
+    p=hits_new[0][0]
+    backup=p.with_name(p.name+".pre-j5-native.bak")
+    if not backup.exists(): print("Missing original Nginx backup.",file=sys.stderr); sys.exit(3)
+else:
+    print("Could not identify exactly one active Nginx upstream (8766 or 8767).",file=sys.stderr)
+    print("8766 matches:",[(str(p),n) for p,n in hits_old],file=sys.stderr)
+    print("8767 matches:",[(str(p),n) for p,n in hits_new],file=sys.stderr)
     sys.exit(2)
-p=hits[0][0]
-backup=p.with_name(p.name+".pre-j5-native.bak")
-if not backup.exists(): shutil.copy2(p,backup)
-s=p.read_text("utf-8").replace(needle,"proxy_pass http://127.0.0.1:8767;",1)
-p.write_text(s,"utf-8")
-print("Updated:",p)
+pathlib.Path(os.environ["HTTPS"],"native","nginx_state.txt").write_text(str(p)+"\\n"+str(backup)+"\\n","utf-8")
+print("Nginx config:",p)
 print("Backup:",backup)
 PY
+
+trap rollback_nginx ERR
 
 echo "[4/6] Adding the native gateway to the existing boot script."
 if ! grep -q "BEGIN MYSCHEDULE J5 NATIVE" "$BOOT"; then
@@ -123,3 +151,4 @@ echo "$LOCAL"
 echo "$HTTPS_RESULT"
 echo "PWA: https://myschedule-j5.duckdns.org/"
 echo "Gateway log: $LOGS/server.log"
+trap - ERR

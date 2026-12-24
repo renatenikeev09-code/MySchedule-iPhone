@@ -1,7 +1,7 @@
 name: J5 native migration checks
 on:
   push:
-    branches: [j5-native-migration, j5-preserve-current-ui]
+    branches: [j5-native-migration, j5-preserve-current-ui, native-apk-j5-compat]
   pull_request:
     branches: [main]
 jobs:
@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: "22"
       - name: Compile Python gateway
-        run: python -m py_compile j5-native/server.py j5-native/migrate_archive.py
+        run: python -m py_compile j5-native/server.py j5-native/native_compat.py j5-native/migrate_archive.py
       - name: Check browser JavaScript
         run: node --check j5-native/web/app.js
       - name: Check Termux installer syntax

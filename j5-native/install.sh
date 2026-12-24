@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 umask 077
 
-RAW="https://raw.githubusercontent.com/renatenikeev09-code/MySchedule-iPhone/j5-preserve-current-ui/j5-native"
+RAW="https://raw.githubusercontent.com/renatenikeev09-code/MySchedule-iPhone/native-apk-j5-compat/j5-native"
 HTTPS="$HOME/myschedule_https"
 NATIVE="$HTTPS/native"
 SERVER_DIR="$HOME/DEREVNYA_MySchedule/DEREVNYA_MySchedule_Server"
@@ -75,11 +75,12 @@ echo "[1/8] Downloading and validating the J5 gateway and PWA..."
 STAGE="$NATIVE/stage-$STAMP"
 mkdir -p "$STAGE/web"
 curl -fsSL "$RAW/server.py" -o "$STAGE/server.py"
+curl -fsSL "$RAW/native_compat.py" -o "$STAGE/native_compat.py"
 curl -fsSL "$RAW/migrate_archive.py" -o "$STAGE/migrate_archive.py"
 for f in app.js index.html style.css sw.js icon.svg manifest.webmanifest; do
   curl -fsSL "$RAW/web/$f" -o "$STAGE/web/$f"
 done
-python -m py_compile "$STAGE/server.py" "$STAGE/migrate_archive.py"
+python -m py_compile "$STAGE/server.py" "$STAGE/native_compat.py" "$STAGE/migrate_archive.py"
 python -m json.tool "$STAGE/web/manifest.webmanifest" >/dev/null
 if grep -Rni supabase "$STAGE/web"; then fail "Supabase reference found in the new PWA."; fi
 
@@ -154,6 +155,7 @@ NGINX_BACKUP="$(cat "$NATIVE/nginx_backup_path")"
 
 echo "[5/8] Installing the gateway files and adding the startup hook..."
 cp "$STAGE/server.py" "$NATIVE/server.py"
+cp "$STAGE/native_compat.py" "$NATIVE/native_compat.py"
 cp "$STAGE/migrate_archive.py" "$NATIVE/migrate_archive.py"
 cp "$STAGE/web/"* "$NATIVE/web/"
 mkdir -p "$NATIVE/data"

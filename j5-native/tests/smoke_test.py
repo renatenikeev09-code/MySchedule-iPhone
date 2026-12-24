@@ -106,7 +106,7 @@ try:
 
     now = 1_798_000_000
     with gateway.connect() as db:
-        db.execute("""INSERT INTO profiles(google_sub,email,display_name,role,account_status,class_name,
+        db.execute("""INSERT INTO profiles(google_sub,id,email,display_name,role,account_status,class_name,
                       teacher_subject,created_at,updated_at)
                       VALUES(?,?,?,?,?,?,?,?,?,?)""",
                    ("test-sub", "11111111-1111-4111-8111-111111111111", "student@example.invalid", "Test Student", "student", "active", "6-3", "", now, now))

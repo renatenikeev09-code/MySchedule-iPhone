@@ -27,6 +27,9 @@ jobs:
           bash -n j5-native/install.sh
           python -m json.tool j5-native/web/manifest.webmanifest >/dev/null
           ! grep -Rni supabase j5-native/web
+      - uses: actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
       - name: Build Android APK
         working-directory: android-app
         run: |

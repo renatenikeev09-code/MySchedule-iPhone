@@ -48,6 +48,27 @@ if not c.get("client_api_key"): raise SystemExit("ERROR: client_api_key is missi
 if not c.get("admin_token"): raise SystemExit("ERROR: admin_token is missing in the existing server config.")
 PYCFG
 curl -fsS --max-time 4 http://127.0.0.1:8766/health >/dev/null || fail "Existing schedule API on 127.0.0.1:8766 is not responding. Start the old server first."
+python - "$CONFIG" <<'PYCHECK'
+import json,sys,urllib.parse,urllib.request
+cfg=json.load(open(sys.argv[1],encoding="utf-8"))
+base="http://127.0.0.1:8766/rest/v1/"
+headers={"apikey":cfg["client_api_key"],"Authorization":"Bearer "+cfg["client_api_key"],"Accept":"application/json"}
+def read(table,params):
+    url=base+table+"?"+urllib.parse.urlencode(params)
+    req=urllib.request.Request(url,headers=headers)
+    with urllib.request.urlopen(req,timeout=8) as res:
+        return json.loads(res.read().decode("utf-8"))
+rows=read("school_schedule_current",{"select":"schedule_data,schedule_switch_time,updated_at","id":"eq.1"})
+if not isinstance(rows,list) or not rows or not isinstance(rows[0].get("schedule_data"),dict):
+    raise SystemExit("ERROR: J5 local current-schedule REST endpoint returned no usable schedule.")
+current=rows[0]
+payload_date=current["schedule_data"].get("date","unknown")
+print("J5 current schedule API: ok; payload date:",payload_date,"updated_at:",current.get("updated_at","unknown"))
+archive=read("school_schedule_archive",{"select":"schedule_date,class_name,lessons","schedule_date":"eq."+str(payload_date)})
+if not isinstance(archive,list):
+    raise SystemExit("ERROR: J5 archive endpoint returned an unexpected response.")
+print("J5 archive API: ok; rows for payload date:",len(archive))
+PYCHECK
 
 mkdir -p "$NATIVE/web" "$LOGS"
 echo "[1/7] Downloading and validating the J5 gateway and PWA..."

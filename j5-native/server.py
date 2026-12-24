@@ -204,6 +204,16 @@ class Handler(BaseHTTPRequestHandler):
                         "select":"schedule_date,class_name,lessons","schedule_date":"eq."+date,
                         "order":"class_name.asc"
                     })
+                    # Preserve the old teacher view fallback when the archive has no rows yet.
+                    if not data:
+                        current = legacy_get("/rest/v1/school_schedule_current", {
+                            "select":"schedule_data","id":"eq.1"
+                        })
+                        raw = current[0].get("schedule_data", {}) if current else {}
+                        for class_name, entry in (raw.get("classes", {}) or {}).items():
+                            if isinstance(entry, dict) and entry.get("date") == date:
+                                data.append({"schedule_date":date,"class_name":class_name,
+                                             "lessons":entry.get("lessons", [])})
                     self.send_json(200, {"ok":True,"items":data})
                     return
                 self.send_json(404, {"ok":False,"error":"not_found"})

@@ -25,3 +25,5 @@ jobs:
         run: python -m json.tool j5-native/web/manifest.webmanifest >/dev/null
       - name: Ensure PWA has no Supabase dependency
         run: '! grep -Rni supabase j5-native/web'
+      - name: Run offline gateway smoke tests
+        run: python j5-native/tests/smoke_test.py

@@ -1,0 +1,303 @@
+#!/usr/bin/env python3
+"""Native MySchedule gateway for J5. Python stdlib only; preserves the legacy API on :8766."""
+from __future__ import annotations
+import hashlib, json, os, secrets, sqlite3, time, urllib.parse, urllib.request, urllib.error
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from datetime import datetime, timezone
+
+ROOT = Path(__file__).resolve().parent
+DATA = Path(os.environ.get("MYSCHEDULE_DATA_DIR", str(ROOT / "data")))
+DATA.mkdir(parents=True, exist_ok=True)
+DB = DATA / "myschedule.sqlite3"
+LEGACY_CONFIG = Path(os.environ.get("MYSCHEDULE_LEGACY_CONFIG", str(Path.home() / "DEREVNYA_MySchedule/DEREVNYA_MySchedule_Server/config.json")))
+LEGACY_BASE = os.environ.get("MYSCHEDULE_LEGACY_BASE", "http://127.0.0.1:8766").rstrip("/")
+PORT = int(os.environ.get("MYSCHEDULE_NATIVE_PORT", "8767"))
+SESSION_SECONDS = 7 * 24 * 60 * 60
+
+def load_config():
+    try:
+        data = json.loads(LEGACY_CONFIG.read_text("utf-8"))
+    except Exception:
+        data = {}
+    return {
+        "google_client_id": os.environ.get("MYSCHEDULE_GOOGLE_CLIENT_ID", data.get("google_client_id", "")),
+        "client_api_key": os.environ.get("MYSCHEDULE_CLIENT_API_KEY", data.get("client_api_key", "")),
+    }
+CFG = load_config()
+
+def connect():
+    db = sqlite3.connect(DB, timeout=15)
+    db.row_factory = sqlite3.Row
+    return db
+
+def init_db():
+    with connect() as db:
+        db.executescript("""
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE IF NOT EXISTS profiles (
+          google_sub TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE,
+          display_name TEXT NOT NULL DEFAULT '', role TEXT NOT NULL DEFAULT 'student',
+          account_status TEXT NOT NULL DEFAULT 'active', class_name TEXT NOT NULL DEFAULT '6-3',
+          teacher_subject TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL,
+          CHECK(role IN ('student','teacher')),
+          CHECK(account_status IN ('active','pending','rejected'))
+        );
+        CREATE TABLE IF NOT EXISTS sessions (
+          token_hash TEXT PRIMARY KEY, google_sub TEXT NOT NULL,
+          expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL,
+          FOREIGN KEY(google_sub) REFERENCES profiles(google_sub) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
+        """)
+
+def json_bytes(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+def legacy_get(path, params):
+    if not CFG["client_api_key"]:
+        raise RuntimeError("Legacy client API key is not configured in the J5 server config.")
+    query = urllib.parse.urlencode(params)
+    url = LEGACY_BASE + path + (("?" + query) if query else "")
+    req = urllib.request.Request(url, headers={
+        "apikey": CFG["client_api_key"],
+        "Authorization": "Bearer " + CFG["client_api_key"],
+        "Accept": "application/json",
+    })
+    with urllib.request.urlopen(req, timeout=12) as res:
+        return json.loads(res.read().decode("utf-8"))
+
+def verify_google_id_token(token):
+    if not CFG["google_client_id"]:
+        raise ValueError("Google OAuth client ID is not configured on J5.")
+    url = "https://oauth2.googleapis.com/tokeninfo?" + urllib.parse.urlencode({"id_token": token})
+    req = urllib.request.Request(url, headers={"Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=12) as res:
+        claims = json.loads(res.read().decode("utf-8"))
+    if claims.get("aud") != CFG["google_client_id"]:
+        raise ValueError("Google token audience mismatch.")
+    if claims.get("iss") not in ("accounts.google.com", "https://accounts.google.com"):
+        raise ValueError("Invalid Google token issuer.")
+    if claims.get("email_verified") not in (True, "true"):
+        raise ValueError("Google email is not verified.")
+    if int(claims.get("exp", "0")) <= int(time.time()):
+        raise ValueError("Google token has expired.")
+    if not claims.get("sub") or not claims.get("email"):
+        raise ValueError("Google token is missing account identity.")
+    return claims
+
+def profile_dict(row):
+    return {k: row[k] for k in ("email","display_name","role","account_status","class_name","teacher_subject")}
+
+def issue_session(sub):
+    token = secrets.token_urlsafe(36)
+    now = int(time.time())
+    with connect() as db:
+        db.execute("DELETE FROM sessions WHERE expires_at < ?", (now,))
+        db.execute("INSERT INTO sessions(token_hash,google_sub,expires_at,created_at) VALUES(?,?,?,?)",
+                   (hashlib.sha256(token.encode()).hexdigest(), sub, now + SESSION_SECONDS, now))
+    return token
+
+def get_profile(token):
+    if not token:
+        return None
+    h = hashlib.sha256(token.encode()).hexdigest()
+    with connect() as db:
+        row = db.execute("""SELECT p.* FROM sessions s JOIN profiles p ON p.google_sub=s.google_sub
+                            WHERE s.token_hash=? AND s.expires_at>?""", (h, int(time.time()))).fetchone()
+    return row
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "MyScheduleJ5/2"
+    def log_message(self, fmt, *args):
+        # Avoid logging authorization headers, tokens, or request bodies.
+        print("%s - %s" % (self.address_string(), fmt % args))
+
+    def send_json(self, status, value):
+        body = json_bytes(value)
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def body_json(self):
+        size = int(self.headers.get("Content-Length", "0"))
+        if size < 1 or size > 65536:
+            raise ValueError("Invalid request body size.")
+        return json.loads(self.rfile.read(size).decode("utf-8"))
+
+    def bearer(self):
+        value = self.headers.get("Authorization", "")
+        return value[7:] if value.startswith("Bearer ") else ""
+
+    def require_profile(self):
+        row = get_profile(self.bearer())
+        if not row:
+            self.send_json(401, {"ok":False,"error":"unauthorized"})
+            return None
+        if row["account_status"] != "active":
+            self.send_json(403, {"ok":False,"error":"account_" + row["account_status"]})
+            return None
+        return row
+
+    def do_GET(self):
+        parsed = urllib.parse.urlsplit(self.path)
+        path, q = parsed.path, urllib.parse.parse_qs(parsed.query)
+        if path == "/health":
+            self.send_json(200, {"ok":True,"service":"DEREVNYA MySchedule J5","time":datetime.now(timezone.utc).isoformat()})
+            return
+        if path == "/api/v2/config":
+            self.send_json(200, {"ok":True,"google_client_id":CFG["google_client_id"]})
+            return
+        if path == "/api/v2/me":
+            row = self.require_profile()
+            if row: self.send_json(200, {"ok":True,"profile":profile_dict(row)})
+            return
+        if path.startswith("/api/v2/"):
+            row = self.require_profile()
+            if not row: return
+            try:
+                if path == "/api/v2/schedule/current":
+                    cls = (q.get("class_name") or [row["class_name"]])[0]
+                    if row["role"] == "student": cls = row["class_name"]
+                    current = legacy_get("/rest/v1/school_schedule_current", {
+                        "select":"schedule_data,schedule_switch_time,updated_at","id":"eq.1"
+                    })
+                    archive = legacy_get("/rest/v1/school_schedule_archive", {
+                        "select":"lessons","schedule_date":"eq."+(q.get("date") or [datetime.now().date().isoformat()])[0],
+                        "class_name":"eq."+cls
+                    })
+                    self.send_json(200, {"ok":True,"class_name":cls,"current":current[0] if current else None,
+                                         "archive":archive[0] if archive else None})
+                    return
+                if path == "/api/v2/schedule/archive":
+                    cls = (q.get("class_name") or [row["class_name"]])[0]
+                    if row["role"] == "student": cls = row["class_name"]
+                    date = (q.get("date") or [""])[0]
+                    if not date: raise ValueError("date is required")
+                    data = legacy_get("/rest/v1/school_schedule_archive", {
+                        "select":"schedule_date,class_name,lessons","schedule_date":"eq."+date,
+                        "class_name":"eq."+cls
+                    })
+                    self.send_json(200, {"ok":True,"items":data})
+                    return
+                if path == "/api/v2/teacher/archive":
+                    if row["role"] != "teacher":
+                        self.send_json(403, {"ok":False,"error":"teacher_only"}); return
+                    date = (q.get("date") or [""])[0]
+                    if not date: raise ValueError("date is required")
+                    data = legacy_get("/rest/v1/school_schedule_archive", {
+                        "select":"schedule_date,class_name,lessons","schedule_date":"eq."+date,
+                        "order":"class_name.asc"
+                    })
+                    self.send_json(200, {"ok":True,"items":data})
+                    return
+                self.send_json(404, {"ok":False,"error":"not_found"})
+            except urllib.error.HTTPError as e:
+                self.send_json(502, {"ok":False,"error":"legacy_api_http_"+str(e.code)})
+            except Exception as e:
+                self.send_json(502, {"ok":False,"error":str(e)})
+            return
+        if path.startswith("/api/v1/") or path.startswith("/rest/v1/"):
+            self.proxy_legacy()
+            return
+        self.serve_static(path)
+
+    def do_POST(self):
+        path = urllib.parse.urlsplit(self.path).path
+        if path == "/api/v2/auth/google":
+            try:
+                payload = self.body_json()
+                claims = verify_google_id_token(str(payload.get("credential", "")))
+                now = int(time.time())
+                sub, email = claims["sub"], claims["email"].lower()
+                name = claims.get("name") or claims.get("given_name") or email.split("@")[0]
+                with connect() as db:
+                    row = db.execute("SELECT * FROM profiles WHERE google_sub=? OR email=?", (sub,email)).fetchone()
+                    if row is None:
+                        db.execute("""INSERT INTO profiles(google_sub,email,display_name,role,account_status,class_name,created_at,updated_at)
+                                      VALUES(?,?,?,'student','active','6-3',?,?)""", (sub,email,name,now,now))
+                        row = db.execute("SELECT * FROM profiles WHERE google_sub=?", (sub,)).fetchone()
+                    elif row["google_sub"] != sub:
+                        raise ValueError("This email is already linked to a different Google identity.")
+                    else:
+                        db.execute("UPDATE profiles SET email=?,display_name=?,updated_at=? WHERE google_sub=?",
+                                   (email,name,now,sub))
+                        row = db.execute("SELECT * FROM profiles WHERE google_sub=?", (sub,)).fetchone()
+                if row["account_status"] != "active":
+                    self.send_json(403, {"ok":False,"error":"account_"+row["account_status"]}); return
+                token = issue_session(sub)
+                self.send_json(200, {"ok":True,"token":token,"profile":profile_dict(row)})
+            except urllib.error.HTTPError as e:
+                self.send_json(401, {"ok":False,"error":"google_token_rejected"})
+            except Exception as e:
+                self.send_json(400, {"ok":False,"error":str(e)})
+            return
+        if path == "/api/v2/auth/logout":
+            token = self.bearer()
+            if token:
+                with connect() as db:
+                    db.execute("DELETE FROM sessions WHERE token_hash=?", (hashlib.sha256(token.encode()).hexdigest(),))
+            self.send_json(200, {"ok":True})
+            return
+        self.send_json(404, {"ok":False,"error":"not_found"})
+
+    def proxy_legacy(self):
+        try:
+            url = LEGACY_BASE + self.path
+            headers = {k:v for k,v in self.headers.items() if k.lower() not in ("host","content-length","connection")}
+            body = None
+            if self.command in ("POST","PUT","PATCH"):
+                body = self.rfile.read(int(self.headers.get("Content-Length","0")))
+            req = urllib.request.Request(url, data=body, headers=headers, method=self.command)
+            with urllib.request.urlopen(req, timeout=15) as res:
+                out = res.read()
+                self.send_response(res.status)
+                for k,v in res.headers.items():
+                    if k.lower() not in ("transfer-encoding","connection","content-length"):
+                        self.send_header(k,v)
+                self.send_header("Content-Length",str(len(out)))
+                self.end_headers()
+                self.wfile.write(out)
+        except urllib.error.HTTPError as e:
+            out=e.read()
+            self.send_response(e.code); self.send_header("Content-Type",e.headers.get("Content-Type","application/json"))
+            self.send_header("Content-Length",str(len(out))); self.end_headers(); self.wfile.write(out)
+        except Exception as e:
+            self.send_json(502,{"ok":False,"error":"legacy_proxy_failed","detail":str(e)})
+
+    def serve_static(self, url_path):
+        clean = urllib.parse.unquote(url_path).lstrip("/")
+        if not clean: clean = "index.html"
+        if ".." in Path(clean).parts: self.send_json(400,{"ok":False,"error":"bad_path"}); return
+        file = (ROOT / "web" / clean).resolve()
+        webroot = (ROOT / "web").resolve()
+        if webroot not in file.parents and file != webroot:
+            self.send_json(403,{"ok":False,"error":"forbidden"}); return
+        if not file.is_file():
+            file = webroot / "index.html"
+        if not file.is_file(): self.send_json(404,{"ok":False,"error":"not_found"}); return
+        mime = "text/html; charset=utf-8" if file.suffix == ".html" else {
+            ".js":"text/javascript; charset=utf-8",".css":"text/css; charset=utf-8",
+            ".svg":"image/svg+xml",".webmanifest":"application/manifest+json"
+        }.get(file.suffix,"application/octet-stream")
+        data=file.read_bytes()
+        self.send_response(200); self.send_header("Content-Type",mime)
+        self.send_header("X-Content-Type-Options","nosniff")
+        self.send_header("Content-Length",str(len(data)))
+        self.send_header("Cache-Control","no-cache" if file.name in ("app.js","index.html") else "public, max-age=3600")
+        self.end_headers(); self.wfile.write(data)
+
+    def do_HEAD(self):
+        self.do_GET()
+
+if __name__ == "__main__":
+    init_db()
+    if not CFG["google_client_id"]:
+        print("WARNING: MYSCHEDULE_GOOGLE_CLIENT_ID is not configured; Google login is disabled.")
+    print("MySchedule J5 native gateway listening on 127.0.0.1:%s" % PORT, flush=True)
+    ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

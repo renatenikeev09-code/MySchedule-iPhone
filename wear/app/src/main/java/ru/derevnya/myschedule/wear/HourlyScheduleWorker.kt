@@ -54,8 +54,12 @@ class HourlyScheduleWorker(context: Context, params: WorkerParameters) : Corouti
             val archive = data.optJSONObject("archive")
             val classData = current?.optJSONObject("schedule_data")?.optJSONObject("classes")?.optJSONObject(cls)
             val source = if (now.hour * 60 + now.minute < switchMinutes && archive != null) archive.optJSONArray("lessons") else classData?.optJSONArray("lessons")
+            val syncedAt = System.currentTimeMillis()
             val payload = JSONObject().put("date", target.toString()).put("class_name", cls).put("lessons", source ?: JSONArray())
-            prefs.edit().putString("tile_payload", payload.toString()).putString("class_name", cls).putLong("last_schedule_refresh", System.currentTimeMillis()).apply()
+                .put("last_sync_at", syncedAt).put("last_server_check", syncedAt).put("server_online", true)
+                .put("schedule_updated_at", current?.optString("updated_at").orEmpty())
+            prefs.edit().putString("tile_payload", payload.toString()).putString("class_name", cls)
+                .putLong("last_schedule_refresh", syncedAt).putLong("last_server_check", syncedAt).apply()
             runCatching { TileService.getUpdater(applicationContext).requestUpdate(ScheduleTileService::class.java) }
             Result.success()
         } catch (_: Exception) {

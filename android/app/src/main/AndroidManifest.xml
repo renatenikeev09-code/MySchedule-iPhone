@@ -30,6 +30,5 @@
                 android:resource="@xml/schedule_widget_info" />
         </receiver>
     </application>
-</manifest>
     <!-- Manifest structure validated for Android build. -->
 </manifest>

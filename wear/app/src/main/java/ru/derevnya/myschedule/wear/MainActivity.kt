@@ -19,6 +19,11 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.lifecycle.lifecycleScope
+import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -59,7 +64,7 @@ class MainActivity : ComponentActivity() {
   credentialManager=CredentialManager.create(this)
   val key=MasterKey.Builder(this).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
   prefs=EncryptedSharedPreferences.create(this,"myschedule_watch",key,EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
-  setContent {
+  val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()\n  val hourly=PeriodicWorkRequestBuilder<HourlyScheduleWorker>(1,java.util.concurrent.TimeUnit.HOURS).setConstraints(constraints).build()\n  WorkManager.getInstance(this).enqueueUniquePeriodicWork("myschedule_hourly_schedule",ExistingPeriodicWorkPolicy.UPDATE,hourly)\n  setContent {
    MaterialTheme {
     Surface(Modifier.fillMaxSize(),color=Color(0xFF090A0D),contentColor=Color(0xFFF2F3F5)) {
      WatchScreen(profile,lessons,teacherRows,loading,error,tab,dateLabel,tick,
@@ -143,7 +148,7 @@ class MainActivity : ComponentActivity() {
   val array=org.json.JSONArray()
   lessons.forEach{lesson->array.put(JSONObject().put("number",lesson.number).put("subject",lesson.subject).put("start",lesson.start).put("end",lesson.end).put("room",lesson.room))}
   payload.put("lessons",array)
-  prefs.edit().putString("tile_payload",payload.toString()).apply()
+  prefs.edit().putString("tile_payload",payload.toString()).putString("class_name",profile?.className.orEmpty()).apply()
   runCatching { androidx.wear.tiles.TileService.getUpdater(this).requestUpdate(ScheduleTileService::class.java) }
  }
  private fun logout(){val t=prefs.getString("token",null);lifecycleScope.launch{

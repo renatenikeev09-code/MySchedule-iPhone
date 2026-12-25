@@ -10,7 +10,7 @@ import androidx.wear.tiles.RequestBuilders
 import androidx.wear.tiles.ResourceBuilders
 import androidx.wear.tiles.TileBuilders
 import androidx.wear.tiles.TileService
-import androidx.wear.tiles.TimelineBuilders
+import androidx.wear.protolayout.TimelineBuilders
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import org.json.JSONObject
@@ -97,7 +97,7 @@ class ScheduleTileService : TileService() {
         val tile = TileBuilders.Tile.Builder()
             .setResourcesVersion("myschedule-watch-tile-v1")
             .setTileTimeline(timeline)
-            .setFreshnessIntervalMillis(900_000L)
+            .setFreshnessIntervalMillis(60_000L)
             .build()
         return Futures.immediateFuture(tile)
     }

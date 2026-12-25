@@ -7,7 +7,8 @@ import android.content.Intent;
 import androidx.browser.customtabs.CustomTabsIntent;
 
 public final class MainActivity extends Activity {
-    private static final Uri HOME = Uri.parse("https://myschedule-j5.duckdns.org/");
+    // The D-Link router intercepts public TCP/443. Use the confirmed UPnP port.
+    private static final Uri HOME = Uri.parse("https://myschedule-j5.duckdns.org:18445/");
 
     @Override
     protected void onCreate(Bundle state) {

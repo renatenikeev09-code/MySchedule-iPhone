@@ -30,3 +30,5 @@ dependencies {
  implementation 'com.google.guava:guava:33.3.1-android'
  implementation 'androidx.work:work-runtime-ktx:2.10.0'
 }
+
+// Timetable access is public and does not require Google credentials.

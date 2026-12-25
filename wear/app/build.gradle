@@ -6,7 +6,14 @@ plugins {
 android {
  namespace 'ru.derevnya.myschedule.wear'
  compileSdk 35
- defaultConfig { applicationId 'ru.derevnya.myschedule.wear'; minSdk 30; targetSdk 35; versionCode 1; versionName '1.0.0' }
+ defaultConfig {
+  applicationId 'ru.derevnya.myschedule.wear'
+  minSdk 30
+  targetSdk 35
+  versionCode 2
+  versionName '1.1.0'
+  ndk { abiFilters 'armeabi-v7a' }
+ }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
  kotlinOptions { jvmTarget = '17' }
 }
@@ -22,4 +29,5 @@ dependencies {
  implementation 'androidx.credentials:credentials-play-services-auth:1.5.0'
  implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
  implementation 'androidx.security:security-crypto:1.1.0-alpha06'
+ implementation 'androidx.wear.tiles:tiles:1.4.1'
 }

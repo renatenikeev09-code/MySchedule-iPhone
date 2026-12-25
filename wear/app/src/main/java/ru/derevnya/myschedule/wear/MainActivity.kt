@@ -10,12 +10,18 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -168,6 +174,8 @@ class MainActivity : ComponentActivity() {
   val next=ls.firstOrNull{mins(it.start)>m};val focus=active?:next
   val left=focus?.let{(mins(if(active!=null)it.end else it.start)-m).coerceAtLeast(0)}?:0
   var menu by remember{mutableStateOf(false)}
+  val motion=rememberInfiniteTransition(label="glass-motion")
+  val drift by motion.animateFloat(initialValue=0f,targetValue=1f,animationSpec=infiniteRepeatable(animation=tween(5200),repeatMode=RepeatMode.Reverse),label="glass-drift")
   Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal=22.dp,vertical=10.dp),horizontalAlignment=Alignment.CenterHorizontally){
    Text("MYSCHEDULE",fontSize=10.sp,color=MUTED,fontWeight=FontWeight.Bold,letterSpacing=2.sp)
    Spacer(Modifier.height(9.dp))
@@ -184,7 +192,7 @@ class MainActivity : ComponentActivity() {
    }
    Text("Проверка: ${timeText(checked)}  ·  Синхронизация: ${timeText(synced)}",fontSize=8.sp,color=MUTED,textAlign=TextAlign.Center,modifier=Modifier.padding(top=5.dp))
    Spacer(Modifier.height(10.dp))
-   Card(Modifier.fillMaxWidth().border(1.dp,Brush.linearGradient(listOf(Color(0xFF77708F),Color(0x334D5362),Color(0x667B719A))),RoundedCornerShape(22.dp)),shape=RoundedCornerShape(22.dp),colors=CardDefaults.cardColors(containerColor=GLASS)){
+   Card(Modifier.fillMaxWidth().graphicsLayer { rotationX=(drift-.5f)*2.2f; rotationY=(drift-.5f)*3.0f; translationY=(drift-.5f)*3.dp.toPx() }.border(1.dp,Brush.linearGradient(listOf(Color(0xFF77708F),Color(0x334D5362),Color(0x667B719A))),RoundedCornerShape(22.dp)),shape=RoundedCornerShape(22.dp),colors=CardDefaults.cardColors(containerColor=GLASS)){
     Column(Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0x337F78A5),Color(0x00171B25)))).padding(horizontal=13.dp,vertical=14.dp),horizontalAlignment=Alignment.CenterHorizontally){
      Text(if(active!=null)"ИДЁТ СЕЙЧАС" else if(next!=null)"СЛЕДУЮЩИЙ УРОК" else "НА СЕГОДНЯ ВСЁ",fontSize=9.sp,color=ACCENT,fontWeight=FontWeight.Bold,letterSpacing=1.sp)
      Spacer(Modifier.height(5.dp))

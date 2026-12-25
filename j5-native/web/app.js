@@ -1,4 +1,5 @@
-const $=id=>document.getElementById(id);
+const missingElement={classList:{add(){},remove(){},toggle(){},contains(){return false}},addEventListener(){},removeEventListener(){},querySelector(){return null},querySelectorAll(){return []},focus(){},click(){},setAttribute(){},getAttribute(){return null},value:'',textContent:'',innerHTML:'',disabled:false,onclick:null};
+const $=id=>document.getElementById(id)||missingElement;
 const C=['3','4','5-1','5-2','6-1','6-2','6-3','7-1','7-2','8-1','8-2','9-1','9-2','10-1','10-2','11-1','11-2'];
 let profile=null,lessons=[],switchAt='14:15',teacherRows=[],tab='home';
 const parts=()=>Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Saratov',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));

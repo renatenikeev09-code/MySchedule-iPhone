@@ -24,13 +24,14 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var credentialManager: CredentialManager
     private val appHost = "myschedule-j5.duckdns.org"
-    // The D-Link WAN interface captures public TCP/443. Use the confirmed UPnP mapping.
     private val appUrl = "https://myschedule-j5.duckdns.org:18445/"
+    private var pendingHandoffTicket: String? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         credentialManager = CredentialManager.create(this)
+        pendingHandoffTicket = readHandoffTicket(intent)
 
         webView = WebView(this).apply {
             setBackgroundColor(android.graphics.Color.rgb(7, 11, 14))
@@ -51,6 +52,11 @@ class MainActivity : AppCompatActivity() {
                     }
                     return true
                 }
+
+                override fun onPageFinished(view: WebView, url: String) {
+                    super.onPageFinished(view, url)
+                    deliverPendingHandoff()
+                }
             }
         }
         webView.addJavascriptInterface(NativeBridge(), "AndroidBridge")
@@ -66,6 +72,29 @@ class MainActivity : AppCompatActivity() {
 
         if (savedInstanceState == null) webView.loadUrl(appUrl)
         else webView.restoreState(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingHandoffTicket = readHandoffTicket(intent)
+        deliverPendingHandoff()
+    }
+
+    private fun readHandoffTicket(source: Intent?): String? {
+        val uri = source?.data ?: return null
+        if (uri.scheme != "myschedule" || uri.host != "auth-callback") return null
+        return uri.getQueryParameter("ticket")?.takeIf { it.isNotBlank() && it.length <= 256 }
+    }
+
+    private fun deliverPendingHandoff() {
+        val ticket = pendingHandoffTicket ?: return
+        if (!::webView.isInitialized) return
+        pendingHandoffTicket = null
+        webView.evaluateJavascript(
+            "window.handleAppAuthTicket && window.handleAppAuthTicket(${JSONObject.quote(ticket)});",
+            null
+        )
     }
 
     override fun onSaveInstanceState(outState: Bundle) {

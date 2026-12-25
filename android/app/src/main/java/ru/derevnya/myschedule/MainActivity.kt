@@ -26,6 +26,7 @@ class MainActivity : AppCompatActivity() {
     private val appHost = "myschedule-j5.duckdns.org"
     private val appUrl = "https://myschedule-j5.duckdns.org:18445/"
     private var pendingHandoffTicket: String? = null
+    private var pageReady = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -55,6 +56,7 @@ class MainActivity : AppCompatActivity() {
 
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
+                    pageReady = true
                     deliverPendingHandoff()
                 }
             }
@@ -89,7 +91,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun deliverPendingHandoff() {
         val ticket = pendingHandoffTicket ?: return
-        if (!::webView.isInitialized) return
+        if (!::webView.isInitialized || !pageReady) return
         pendingHandoffTicket = null
         webView.evaluateJavascript(
             "window.handleAppAuthTicket && window.handleAppAuthTicket(${JSONObject.quote(ticket)});",

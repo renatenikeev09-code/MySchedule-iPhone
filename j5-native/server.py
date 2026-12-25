@@ -415,7 +415,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200); self.send_header("Content-Type",mime)
         self.send_header("X-Content-Type-Options","nosniff")
         self.send_header("Content-Length",str(len(data)))
-        self.send_header("Cache-Control","no-cache" if file.name in ("app.js","index.html") else "public, max-age=3600")
+        self.send_header("Cache-Control","no-cache" if file.name in ("app.js","index.html","sw.js") else "public, max-age=3600")
         self.end_headers(); self.wfile.write(data)
 
     def do_HEAD(self):

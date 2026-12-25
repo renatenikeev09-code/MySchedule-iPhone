@@ -205,6 +205,42 @@ class Handler(BaseHTTPRequestHandler):
             row = self.require_profile()
             if row: self.send_json(200, {"ok":True,"profile":profile_dict(row)})
             return
+        if path == "/api/v2/public/schedule/current":
+            try:
+                cls = (q.get("class_name") or ["6-3"])[0]
+                if cls not in CLASSES:
+                    self.send_json(400, {"ok":False,"error":"invalid_class"}); return
+                date = (q.get("date") or [datetime.now().date().isoformat()])[0]
+                datetime.strptime(date, "%Y-%m-%d")
+                with connect() as db:
+                    saved = db.execute("SELECT schedule_data_json,schedule_switch_time,updated_at FROM schedule_current WHERE id=1").fetchone()
+                current = None
+                if saved:
+                    current = {"schedule_data":json.loads(saved["schedule_data_json"]),
+                               "schedule_switch_time":saved["schedule_switch_time"],
+                               "updated_at":saved["updated_at"]}
+                archive = archive_rows(date, cls)
+                self.send_json(200, {"ok":True,"class_name":cls,"current":current,
+                                     "archive":archive[0] if archive else None})
+            except ValueError:
+                self.send_json(400, {"ok":False,"error":"invalid_date"})
+            except Exception as e:
+                self.send_json(500, {"ok":False,"error":str(e)})
+            return
+        if path == "/api/v2/public/schedule/archive":
+            try:
+                cls = (q.get("class_name") or ["6-3"])[0]
+                if cls not in CLASSES:
+                    self.send_json(400, {"ok":False,"error":"invalid_class"}); return
+                date = (q.get("date") or [""])[0]
+                if not date: raise ValueError("date is required")
+                datetime.strptime(date, "%Y-%m-%d")
+                self.send_json(200, {"ok":True,"items":archive_rows(date, cls)})
+            except ValueError:
+                self.send_json(400, {"ok":False,"error":"invalid_date"})
+            except Exception as e:
+                self.send_json(500, {"ok":False,"error":str(e)})
+            return
         if path.startswith("/api/v2/"):
             row = self.require_profile()
             if not row: return

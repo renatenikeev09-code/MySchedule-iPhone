@@ -2,7 +2,7 @@ name: Build MySchedule Android APK
 
 on:
   push:
-    branches: [j5-android-apk]
+    branches: [j5-android-apk, fix/oauth-return-to-app]
   pull_request:
     branches: [main]
   workflow_dispatch:

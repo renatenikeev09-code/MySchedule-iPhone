@@ -31,4 +31,5 @@ dependencies {
  implementation 'androidx.security:security-crypto:1.1.0-alpha06'
  implementation 'androidx.wear.tiles:tiles:1.4.1'
  implementation 'com.google.guava:guava:33.3.1-android'
+ implementation 'androidx.work:work-runtime-ktx:2.10.0'
 }

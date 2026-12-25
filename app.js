@@ -24,13 +24,35 @@ $('lessons').innerHTML=lessons.length?lessons.map((x,i)=>{let done=m(x.end)<=n,a
 async function teacherLoad(date){const d=await api('/api/v2/teacher/archive?date='+encodeURIComponent(date));teacherRows=[];(d.items||[]).forEach(row=>(row.lessons||[]).forEach((x,i)=>teacherRows.push({...x,class_name:row.class_name,number:x.number||i+1})));$('teacherClass').innerHTML='<option value="">Все классы</option>'+C.map(c=>'<option value="'+c+'">'+c+'</option>').join('');teacherRender()}
 function teacherRender(){let f=$('teacherClass').value,arr=teacherRows.filter(x=>(!f||x.class_name===f)&&(!profile.teacher_subject||String(x.subject||'').toLowerCase().includes(profile.teacher_subject.toLowerCase()))).sort((a,b)=>m(a.start)-m(b.start));$('teacherSub').textContent=arr.length+' уроков · '+(profile.teacher_subject||'все предметы');$('teacherLessons').innerHTML=arr.map(x=>'<article class="lesson"><div><div class="num">'+esc(x.class_name)+'</div><div class="times">'+esc(x.start)+'–'+esc(x.end)+'</div></div><div><div class="subject">'+esc(x.subject)+'</div><div class="room">'+esc(x.room)+'</div></div><span class="tag">'+esc(x.number)+'</span></article>').join('')||'<p class="muted">Расписание учителя не найдено.</p>'}
 function showTab(t){tab=t;['home','teacher','profile'].forEach(x=>{$(x+'View').classList.toggle('hidden',x!==t);document.querySelector('[data-tab='+x+']')?.classList.toggle('active',x===t)})}
-async function init(){try{await profileLoad();$('login').classList.add('hidden');$('app').classList.remove('hidden');$('profileName').textContent=profile.display_name||'Ученик';$('profileEmail').textContent=profile.email||'';$('profileClass').textContent=profile.class_name||'—';$('profileRole').textContent=profile.role==='teacher'?'Учитель':'Ученик';$('classSelect').innerHTML=C.map(c=>'<option value="'+c+'">'+c+' класс</option>').join('');$('classSelect').disabled=profile.role==='student';$('classSelect').value=profile.class_name||localStorage.getItem('ms-class')||'6-3';$('rolePill').textContent=profile.role==='teacher'?'УЧИТЕЛЬ':'УЧЕНИК';if(profile.role==='teacher')$('teacherTab').classList.remove('hidden');await cloud();if(clockTimer)clearInterval(clockTimer);clockTimer=setInterval(()=>{if(tab==='home')render()},1000)}catch(e){if(String(e.message).includes('unauthorized'))login();else login(e.message)}}
+const appLoginMode=new URLSearchParams(location.search).get('app_login')==='1';
+async function handoffExistingBrowserSession(){
+ if(!appLoginMode)return false;
+ try{
+  await profileLoad();
+  const d=await api('/api/v2/auth/handoff/create',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});
+  if(!d.handoff_ticket)throw Error('J5 не выдал билет возврата в приложение.');
+  location.replace('myschedule://auth-callback?ticket='+encodeURIComponent(d.handoff_ticket));
+  return true;
+ }catch(e){if(String(e.message).includes('unauthorized')){profile=null;return false;}throw e;}
+}
+async function init(){try{
+ if(await handoffExistingBrowserSession())return;
+ await profileLoad();
+ $('login').classList.add('hidden');$('app').classList.remove('hidden');
+ $('profileName').textContent=profile.display_name||'Ученик';$('profileEmail').textContent=profile.email||'';$('profileClass').textContent=profile.class_name||'—';$('profileRole').textContent=profile.role==='teacher'?'Учитель':'Ученик';
+ $('classSelect').innerHTML=C.map(c=>'<option value="'+c+'">'+c+' класс</option>').join('');$('classSelect').disabled=profile.role==='student';$('classSelect').value=profile.class_name||localStorage.getItem('ms-class')||'6-3';$('rolePill').textContent=profile.role==='teacher'?'УЧИТЕЛЬ':'УЧЕНИК';
+ if(profile.role==='teacher')$('teacherTab').classList.remove('hidden');await cloud();
+ if(clockTimer)clearInterval(clockTimer);clockTimer=setInterval(()=>{if(tab==='home')render()},1000);
+ }catch(e){if(String(e.message).includes('unauthorized'))login();else login(e.message)}
+}
 async function googleCredential(response){try{const appLogin=new URLSearchParams(location.search).get('app_login')==='1';const d=await api('/api/v2/auth/google',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({credential:response.credential,handoff:appLogin})});if(appLogin){if(!d.handoff_ticket)throw Error('J5 не выдал билет возврата в приложение.');location.href='myschedule://auth-callback?ticket='+encodeURIComponent(d.handoff_ticket);return}await init()}catch(e){login(e.message||'Не удалось войти через Google.')}}
 window.handleAppAuthTicket=async ticket=>{try{await api('/api/v2/auth/handoff',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ticket})});await init()}catch(e){login('Не удалось завершить вход: '+e.message)}};
 async function setupGoogle(){const button=$('google');if(window.AndroidBridge&&typeof window.AndroidBridge.openBrowserLogin==='function'){button.onclick=()=>window.AndroidBridge.openBrowserLogin();return}
 try{const cfg=await api('/api/v2/config');if(!cfg.google_client_id)throw Error('На J5 не настроен Google Sign-In.');const started=Date.now();while(!window.google?.accounts?.id&&Date.now()-started<12000)await new Promise(r=>setTimeout(r,100));if(!window.google?.accounts?.id)throw Error('Не удалось загрузить Google Sign-In.');google.accounts.id.initialize({client_id:cfg.google_client_id,callback:googleCredential,auto_select:false});button.onclick=()=>google.accounts.id.prompt(n=>{if(n.isNotDisplayed?.()||n.isSkippedMoment?.())login('Google не открыл окно входа. Попробуй ещё раз.')})}catch(e){button.onclick=()=>login(e.message)}}
 $('refresh').onclick=()=>cloud().catch(e=>$('status').textContent=e.message);$('classSelect').onchange=()=>{localStorage.setItem('ms-class',$('classSelect').value);cloud().catch(e=>$('status').textContent=e.message)};$('teacherClass').onchange=teacherRender;$('logout').onclick=async()=>{try{await api('/api/v2/auth/logout',{method:'POST'})}finally{profile=null;login();location.reload()}};
 document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+const themeToggle=$('themeToggle');if(themeToggle)themeToggle.onclick=()=>{document.body.classList.toggle('light-theme');themeToggle.textContent=document.body.classList.contains('light-theme')?'◑':'◐'};
+const heroTilt=$('heroCard');if(heroTilt){heroTilt.addEventListener('pointermove',e=>{if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;const r=heroTilt.getBoundingClientRect(),x=(e.clientX-r.left)/r.width-.5,y=(e.clientY-r.top)/r.height-.5;heroTilt.style.setProperty('--tilt-x',(-y*3.2).toFixed(2)+'deg');heroTilt.style.setProperty('--tilt-y',(x*3.2).toFixed(2)+'deg')});heroTilt.addEventListener('pointerleave',()=>{heroTilt.style.setProperty('--tilt-x','0deg');heroTilt.style.setProperty('--tilt-y','0deg')})}
 let promptEvent;window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();promptEvent=e;$('install').classList.remove('hidden')});$('install').onclick=()=>{if(promptEvent)promptEvent.prompt();else alert('В Safari нажми «Поделиться» → «На экран Домой».')};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
-setupGoogle().finally(init);
+setupGoogle();init();

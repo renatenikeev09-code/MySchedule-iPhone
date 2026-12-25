@@ -290,6 +290,21 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 self.send_json(400, {"ok":False,"error":str(e)})
             return
+        if path == "/api/v2/auth/handoff/create":
+            try:
+                profile = self.require_profile()
+                if not profile:
+                    return
+                now = int(time.time())
+                ticket = secrets.token_urlsafe(32)
+                with connect() as db:
+                    db.execute("DELETE FROM oauth_handoffs WHERE expires_at < ?", (now,))
+                    db.execute("INSERT INTO oauth_handoffs(ticket_hash,google_sub,expires_at,created_at) VALUES(?,?,?,?)",
+                               (hashlib.sha256(ticket.encode()).hexdigest(), profile["google_sub"], now + 120, now))
+                self.send_json(200, {"ok":True,"handoff_ticket":ticket})
+            except Exception as e:
+                self.send_json(400, {"ok":False,"error":str(e)})
+            return
         if path == "/api/v2/auth/handoff":
             try:
                 payload = self.body_json()

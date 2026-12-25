@@ -70,6 +70,18 @@ try:
     token = gateway.issue_session("test-sub")
     cookie = "ms_session=" + token
 
+    # Existing browser sessions must be able to return to the Android app without another Google prompt.
+    status, created, _ = post("/api/v2/auth/handoff/create", {}, {"Cookie": cookie})
+    assert status == 200 and created["ok"] is True and created.get("handoff_ticket")
+    status, returned, return_headers = post("/api/v2/auth/handoff", {"ticket": created["handoff_ticket"]})
+    assert status == 200 and returned["ok"] is True
+    assert return_headers.get("Set-Cookie", "").startswith("ms_session=")
+    try:
+        post("/api/v2/auth/handoff", {"ticket": created["handoff_ticket"]})
+        raise AssertionError("Browser-session handoff ticket was reusable")
+    except urllib.error.HTTPError as error:
+        assert error.code in (400, 401)
+
     status, me = get("/api/v2/me", cookie)
     assert status == 200 and me["profile"]["class_name"] == "6-3"
     status, schedule = get("/api/v2/schedule/current?class_name=6-3&date=2026-12-24", cookie)
@@ -127,7 +139,7 @@ try:
     except urllib.error.HTTPError as error:
         assert error.code == 401
 
-    print("ok:true - health, config secrecy, static PWA, session, local schedule, teacher gate, admin update, logout")
+    print("ok:true - health, config secrecy, static PWA, session, existing-browser OAuth handoff, Google-token handoff, local schedule, teacher gate, admin update, logout")
 finally:
     app.shutdown()
     app.server_close()

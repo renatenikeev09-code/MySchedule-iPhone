@@ -34,7 +34,7 @@ class MainActivity : AppCompatActivity() {
         credentialManager = CredentialManager.create(this)
         pendingHandoffTicket = readHandoffTicket(intent)
         webView = WebView(this).apply {
-            setBackgroundColor(android.graphics.Color.rgb(8, 13, 28))
+            setBackgroundColor(android.graphics.Color.rgb(9, 10, 13))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = false

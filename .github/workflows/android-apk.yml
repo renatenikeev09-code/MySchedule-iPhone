@@ -39,6 +39,7 @@ jobs:
         run: |
           node --check app.js
           cmp app.js j5-native/web/app.js
+          cmp index.html j5-native/web/index.html
           if grep -nEi 'supabase|@supabase|supabase\\.co|createClient' app.js; then
             echo "Unexpected Supabase dependency in app.js"
             exit 1

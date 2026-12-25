@@ -55,9 +55,15 @@ class ScheduleTileService : TileService() {
         val room = focus?.optString("room").orEmpty()
         val className = payload?.optString("class_name").orEmpty()
         val date = payload?.optString("date").orEmpty()
+        val checkedAt = payload?.optLong("last_server_check", 0L) ?: 0L
+        val syncedAt = payload?.optLong("last_sync_at", 0L) ?: 0L
+        val status = if (payload == null) "НЕТ ДАННЫХ" else if (checkedAt > 0L) "J5 ПРОВЕРЕН · " + java.time.Instant.ofEpochMilli(checkedAt).atZone(ZoneId.of("Europe/Saratov")).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) else "СТАТУС НЕ ПРОВЕРЕН"
+        val sync = if (syncedAt > 0L) "СИНХР. " + java.time.Instant.ofEpochMilli(syncedAt).atZone(ZoneId.of("Europe/Saratov")).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm")) else "НЕТ СИНХРОНИЗАЦИИ"
 
         val content = LayoutElementBuilders.Column.Builder()
             .addContent(text("MYSCHEDULE", 10f))
+            .addContent(text(status, 9f))
+            .addContent(text(sync, 9f))
             .addContent(text(state, 11f))
             .addContent(text(subject, 18f))
             .addContent(text(time + if (room.isNotBlank()) " · $room" else "", 11f))

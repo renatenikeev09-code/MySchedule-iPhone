@@ -52,6 +52,12 @@ def init_db():
           FOREIGN KEY(google_sub) REFERENCES profiles(google_sub) ON DELETE CASCADE
         );
         CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires_at);
+        CREATE TABLE IF NOT EXISTS oauth_handoffs (
+          ticket_hash TEXT PRIMARY KEY, google_sub TEXT NOT NULL,
+          expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL,
+          FOREIGN KEY(google_sub) REFERENCES profiles(google_sub) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS oauth_handoffs_expiry ON oauth_handoffs(expires_at);
         CREATE TABLE IF NOT EXISTS schedule_archive (
           schedule_date TEXT NOT NULL, class_name TEXT NOT NULL,
           lessons_json TEXT NOT NULL,
@@ -288,9 +294,48 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json(403, {"ok":False,"error":"account_"+row["account_status"]}); return
                 token = issue_session(sub)
                 cookie = "ms_session=%s; Path=/; Max-Age=%s; HttpOnly; Secure; SameSite=Lax" % (token, SESSION_SECONDS)
-                self.send_json(200, {"ok":True,"profile":profile_dict(row)}, {"Set-Cookie":cookie})
+                response = {"ok":True,"profile":profile_dict(row)}
+                if payload.get("handoff") is True:
+                    ticket = secrets.token_urlsafe(32)
+                    now = int(time.time())
+                    with connect() as db:
+                        db.execute("DELETE FROM oauth_handoffs WHERE expires_at < ?", (now,))
+                        db.execute("INSERT INTO oauth_handoffs(ticket_hash,google_sub,expires_at,created_at) VALUES(?,?,?,?)",
+                                   (hashlib.sha256(ticket.encode()).hexdigest(), sub, now + 120, now))
+                    response["handoff_ticket"] = ticket
+                self.send_json(200, response, {"Set-Cookie":cookie})
             except urllib.error.HTTPError as e:
                 self.send_json(401, {"ok":False,"error":"google_token_rejected"})
+            except Exception as e:
+                self.send_json(400, {"ok":False,"error":str(e)})
+            return
+        if path == "/api/v2/auth/handoff":
+            try:
+                payload = self.body_json()
+                ticket = str(payload.get("ticket", ""))
+                if not ticket or len(ticket) > 256:
+                    raise ValueError("Invalid app handoff ticket.")
+                digest = hashlib.sha256(ticket.encode()).hexdigest()
+                now = int(time.time())
+                with connect() as db:
+                    row = db.execute("SELECT google_sub FROM oauth_handoffs WHERE ticket_hash=? AND expires_at>?",
+                                     (digest, now)).fetchone()
+                    if not row:
+                        self.send_json(401, {"ok":False,"error":"handoff_expired_or_used"})
+                        return
+                    deleted = db.execute("DELETE FROM oauth_handoffs WHERE ticket_hash=? AND expires_at>?",
+                                         (digest, now)).rowcount
+                    if deleted != 1:
+                        self.send_json(401, {"ok":False,"error":"handoff_expired_or_used"})
+                        return
+                    profile = db.execute("SELECT * FROM profiles WHERE google_sub=?", (row["google_sub"],)).fetchone()
+                if not profile or profile["account_status"] != "active":
+                    self.send_json(403, {"ok":False,"error":"account_not_active"})
+                    return
+                token = issue_session(row["google_sub"])
+                cookie = "ms_session=%s; Path=/; Max-Age=%s; HttpOnly; Secure; SameSite=Lax" % (token, SESSION_SECONDS)
+                self.send_json(200, {"ok":True,"profile":profile_dict(profile)},
+                               {"Set-Cookie":cookie})
             except Exception as e:
                 self.send_json(400, {"ok":False,"error":str(e)})
             return

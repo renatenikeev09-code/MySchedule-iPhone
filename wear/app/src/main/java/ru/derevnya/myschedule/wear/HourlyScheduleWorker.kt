@@ -26,17 +26,15 @@ class HourlyScheduleWorker(context: Context, params: WorkerParameters) : Corouti
                 EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
             )
-            val token = prefs.getString("token", null) ?: return@withContext Result.success()
-            val cls = prefs.getString("class_name", null) ?: return@withContext Result.success()
+            val cls = prefs.getString("selected_class", prefs.getString("class_name", "6-3")) ?: "6-3"
             val zone = ZoneId.of("Europe/Saratov")
             val now = ZonedDateTime.now(zone)
             val today = now.toLocalDate()
             fun fetch(date: LocalDate): JSONObject {
                 val query = URLEncoder.encode(cls, "UTF-8")
-                val c = (URL("https://myschedule-j5.duckdns.org:18445/api/v2/schedule/current?class_name=$query&date=$date").openConnection() as HttpURLConnection).apply {
+                val c = (URL("https://myschedule-j5.duckdns.org:18445/api/v2/public/schedule/current?class_name=$query&date=$date").openConnection() as HttpURLConnection).apply {
                     connectTimeout = 12000; readTimeout = 15000
                     setRequestProperty("Accept", "application/json")
-                    setRequestProperty("Authorization", "Bearer $token")
                 }
                 try {
                     val status = c.responseCode
@@ -57,7 +55,7 @@ class HourlyScheduleWorker(context: Context, params: WorkerParameters) : Corouti
             val classData = current?.optJSONObject("schedule_data")?.optJSONObject("classes")?.optJSONObject(cls)
             val source = if (now.hour * 60 + now.minute < switchMinutes && archive != null) archive.optJSONArray("lessons") else classData?.optJSONArray("lessons")
             val payload = JSONObject().put("date", target.toString()).put("class_name", cls).put("lessons", source ?: JSONArray())
-            prefs.edit().putString("tile_payload", payload.toString()).putLong("last_schedule_refresh", System.currentTimeMillis()).apply()
+            prefs.edit().putString("tile_payload", payload.toString()).putString("class_name", cls).putLong("last_schedule_refresh", System.currentTimeMillis()).apply()
             runCatching { TileService.getUpdater(applicationContext).requestUpdate(ScheduleTileService::class.java) }
             Result.success()
         } catch (_: Exception) {

@@ -10,7 +10,7 @@ function setServer(ok){const el=$('serverState');if(!el)return;el.classList.togg
 function setSync(label,kind='idle'){const el=$('syncState');if(!el)return;el.className='sync-state '+kind;el.textContent=label;}
 async function api(path){const r=await fetch(path,{credentials:'omit',cache:'no-store',headers:{Accept:'application/json'}});let d;try{d=await r.json()}catch{throw Error('Некорректный ответ сервера ('+r.status+').')}if(!r.ok||d.ok===false)throw Error(d.error||('Ошибка сервера: '+r.status));return d;}
 function cacheKey(){return CACHE_KEY+'.'+selectedClass;}
-function restoreCache(){try{const x=JSON.parse(localStorage.getItem(cacheKey())||'null');if(!x||!Array.isArray(x.lessons))return false;lessons=x.lessons;dateTarget=x.date||'';scheduleUpdatedAt=x.scheduleUpdatedAt||'';lastServerSyncAt=Number(x.lastServerSyncAt||x.lastSyncAt)||0;renderedLessonsKey='';$('classSelect').value=selectedClass;if(dateTarget){$('dayLabel').textContent='СОХРАНЁННОЕ РАСПИСАНИЕ';$('dateTitle').textContent=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',weekday:'long',timeZone:'Europe/Saratov'}).format(new Date(dateTarget+'T12:00:00+04:00'));}render();$('lastSync').textContent='С сервером: '+dateTimeLabel(lastServerSyncAt);setSync(lastServerSyncAt?'СОХРАНЕНА ПОСЛЕДНЯЯ СИНХРОНИЗАЦИЯ':'ОЖИДАЕТ СИНХРОНИЗАЦИИ','cached');return true;}catch{return false;}}
+function restoreCache(){try{const x=JSON.parse(localStorage.getItem(cacheKey())||'null');if(!x||!Array.isArray(x.lessons))return false;lessons=x.lessons;dateTarget=x.date||'';scheduleUpdatedAt=x.scheduleUpdatedAt||'';lastServerSyncAt=Number(x.lastServerSyncAt||x.lastSyncAt)||0;renderedLessonsKey='';$('classSelect').value=selectedClass;if(dateTarget){$('dayLabel').textContent='СОХРАНЁННОЕ РАСПИСАНИЕ';$('dateTitle').textContent=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',weekday:'long',timeZone:'Europe/Saratov'}).format(new Date(dateTarget+'T12:00:00+04:00'));}render();$('lastSync').textContent='Последняя синхронизация с сервером: '+dateTimeLabel(lastServerSyncAt);setSync(lastServerSyncAt?'СОХРАНЕНА ПОСЛЕДНЯЯ СИНХРОНИЗАЦИЯ':'ОЖИДАЕТ СИНХРОНИЗАЦИИ','cached');return true;}catch{return false;}}
 function saveCache(){try{localStorage.setItem(cacheKey(),JSON.stringify({lessons,date:dateTarget,scheduleUpdatedAt,lastServerSyncAt}));}catch{}}
 async function pingServer(){const checkedAt=Date.now();try{await api('/health');setServer(true);$('serverChecked').textContent='Сервер проверен: '+dateTimeLabel(checkedAt);return true;}catch{setServer(false);$('serverChecked').textContent='Нет ответа от J5 · проверено '+timeLabel(checkedAt);return false;}}
 async function cloud(){
@@ -35,8 +35,8 @@ async function cloud(){
    $('dayLabel').textContent=target===today?'РАСПИСАНИЕ НА СЕГОДНЯ':'РАСПИСАНИЕ НА СЛЕДУЮЩИЙ ДЕНЬ';
    $('dateTitle').textContent=new Intl.DateTimeFormat('ru-RU',{day:'numeric',month:'long',weekday:'long',timeZone:'Europe/Saratov'}).format(new Date(target+'T12:00:00+04:00'));
    $('status').textContent='Саратов · база J5';
-   $('lastSync').textContent='С сервером: '+dateTimeLabel(lastServerSyncAt);
-   $('scheduleChanged').textContent='Расписание изменено: '+(scheduleUpdatedAt?timeLabel(scheduleUpdatedAt):'время неизвестно');
+   $('lastSync').textContent='Последняя синхронизация с сервером: '+dateTimeLabel(lastServerSyncAt);
+   $('scheduleChanged').textContent='Расписание изменено: '+(scheduleUpdatedAt?dateTimeLabel(scheduleUpdatedAt):'время неизвестно');
    setSync('СИНХРОНИЗИРОВАНО','online');
    $('classSelect').value=selectedClass;
    if(changed)renderedLessonsKey='';

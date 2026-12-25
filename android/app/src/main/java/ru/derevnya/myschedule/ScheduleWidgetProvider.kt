@@ -40,10 +40,13 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
                 if (!raw.isNullOrBlank()) {
                     val data = JSONObject(raw)
                     val tz = TimeZone.getTimeZone("Europe/Saratov")
-                    date = SimpleDateFormat("EEE, d MMM", Locale("ru")).apply { timeZone = tz }.format(Calendar.getInstance(tz).time)
+                    val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }.format(Calendar.getInstance(tz).time)
+                    val scheduleDate = data.optString("date", today)
+                    val parsedDate = try { SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = tz }.parse(scheduleDate) } catch (_: Exception) { null }
+                    if (parsedDate != null) date = SimpleDateFormat("EEE, d MMM", Locale("ru")).apply { timeZone = tz }.format(parsedDate)
                     cls = "КЛАСС " + data.optString("className", "—") + " · J5"
                     val now = Calendar.getInstance(tz)
-                    val minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+                    val minute = if (scheduleDate == today) now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE) else 0
                     val lessons = data.optJSONArray("lessons")
                     var active: String? = null
                     var activeMeta: String? = null

@@ -128,6 +128,7 @@ class MainActivity : ComponentActivity() {
      }
      teacherRows=rows.sortedBy{mins(it.second.start)}
     }
+    updateTileSnapshot()
    }catch(e:Exception){error=e.message?: "Не удалось связаться с J5"}finally{loading=false}
   }
  }
@@ -137,9 +138,18 @@ class MainActivity : ComponentActivity() {
    WatchLesson(x.optInt("number",i+1),x.optString("subject","Урок"),x.optString("start"),x.optString("end"),x.optString("room"))
   }.sortedBy{mins(it.start)}
  }
+ private fun updateTileSnapshot(){
+  val payload=JSONObject().put("date",dateLabel).put("class_name",profile?.className.orEmpty())
+  val array=org.json.JSONArray()
+  lessons.forEach{lesson->array.put(JSONObject().put("number",lesson.number).put("subject",lesson.subject).put("start",lesson.start).put("end",lesson.end).put("room",lesson.room))}
+  payload.put("lessons",array)
+  prefs.edit().putString("tile_payload",payload.toString()).apply()
+  runCatching { androidx.wear.tiles.TileService.getUpdater(this).requestUpdate(ScheduleTileService::class.java) }
+ }
  private fun logout(){val t=prefs.getString("token",null);lifecycleScope.launch{
   try{if(!t.isNullOrBlank())Api.call("/api/v2/auth/logout","POST",token=t)}catch(_:Exception){}
-  prefs.edit().remove("token").apply();profile=null;lessons=emptyList();teacherRows=emptyList();tab="home";error=""
+  prefs.edit().remove("token").remove("tile_payload").apply();profile=null;lessons=emptyList();teacherRows=emptyList();tab="home";error=""
+  runCatching { androidx.wear.tiles.TileService.getUpdater(this@MainActivity).requestUpdate(ScheduleTileService::class.java) }
  }}
 
  @Composable private fun WatchScreen(p:WatchProfile?,ls:List<WatchLesson>,teacher:List<Pair<String,WatchLesson>>,busy:Boolean,err:String,currentTab:String,date:String,clock:Long,onTab:(String)->Unit,onLogin:()->Unit,onRefresh:()->Unit,onLogout:()->Unit){

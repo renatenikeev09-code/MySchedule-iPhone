@@ -64,7 +64,10 @@ class MainActivity : ComponentActivity() {
   credentialManager=CredentialManager.create(this)
   val key=MasterKey.Builder(this).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build()
   prefs=EncryptedSharedPreferences.create(this,"myschedule_watch",key,EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM)
-  val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()\n  val hourly=PeriodicWorkRequestBuilder<HourlyScheduleWorker>(1,java.util.concurrent.TimeUnit.HOURS).setConstraints(constraints).build()\n  WorkManager.getInstance(this).enqueueUniquePeriodicWork("myschedule_hourly_schedule",ExistingPeriodicWorkPolicy.UPDATE,hourly)\n  setContent {
+  val constraints=Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+  val hourly=PeriodicWorkRequestBuilder<HourlyScheduleWorker>(1,java.util.concurrent.TimeUnit.HOURS).setConstraints(constraints).build()
+  WorkManager.getInstance(this).enqueueUniquePeriodicWork("myschedule_hourly_schedule",ExistingPeriodicWorkPolicy.UPDATE,hourly)
+  setContent {
    MaterialTheme {
     Surface(Modifier.fillMaxSize(),color=Color(0xFF090A0D),contentColor=Color(0xFFF2F3F5)) {
      WatchScreen(profile,lessons,teacherRows,loading,error,tab,dateLabel,tick,

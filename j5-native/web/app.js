@@ -3,7 +3,7 @@ let lessons=[],switchAt='14:15',clockTimer=null,selectedClass='6-3',dateTarget='
 const parts=()=>Object.fromEntries(new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Saratov',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).formatToParts(new Date()).map(x=>[x.type,x.value]));
 const m=x=>{let a=String(x||'0:0').split(':');return +a[0]*60 + +a[1]},add=(s,n)=>{let d=new Date(s+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)};
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function api(path){const r=await fetch(path,{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/json'}});let d;try{d=await r.json()}catch{throw Error('Сервер J5 вернул некорректный ответ ('+r.status+').')}if(!r.ok||d.ok===false)throw Error(d.error||('Ошибка сервера J5: '+r.status));return d}
+async function api(path){const r=await fetch(path,{credentials:'omit',cache:'no-store',headers:{Accept:'application/json'}});let d;try{d=await r.json()}catch{throw Error('Сервер J5 вернул некорректный ответ ('+r.status+').')}if(!r.ok||d.ok===false)throw Error(d.error||('Ошибка сервера J5: '+r.status));return d}
 async function cloud(){
  const p=parts(),today=p.year+'-'+p.month+'-'+p.day,now=+p.hour*60 + +p.minute;
  const first=await api('/api/v2/public/schedule/current?class_name='+encodeURIComponent(selectedClass)+'&date='+today);

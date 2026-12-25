@@ -118,6 +118,30 @@ try:
     status, teacher = get("/api/v2/teacher/archive?date=2026-12-24", cookie)
     assert status == 200 and teacher["items"][0]["class_name"] == "6-3"
 
+    # Browser OAuth must issue a short-lived, single-use ticket that the Android deep link redeems.
+    gateway.verify_google_id_token = lambda token: {
+        "sub": "handoff-sub", "email": "handoff@example.invalid",
+        "email_verified": True, "name": "Handoff User"
+    }
+    status, auth, auth_headers = post("/api/v2/auth/google", {
+        "credential": "test-google-id-token", "handoff": True
+    })
+    assert status == 200 and auth["ok"] is True and auth.get("handoff_ticket")
+    assert auth_headers.get("Set-Cookie", "").startswith("ms_session=")
+    status, redeemed, handoff_headers = post("/api/v2/auth/handoff", {
+        "ticket": auth["handoff_ticket"]
+    })
+    assert status == 200 and redeemed["ok"] is True
+    assert handoff_headers.get("Set-Cookie", "").startswith("ms_session=")
+    handoff_cookie = handoff_headers["Set-Cookie"].split(";", 1)[0]
+    status, handoff_me = get("/api/v2/me", handoff_cookie)
+    assert status == 200 and handoff_me["profile"]["email"] == "handoff@example.invalid"
+    try:
+        post("/api/v2/auth/handoff", {"ticket": auth["handoff_ticket"]})
+        raise AssertionError("OAuth handoff ticket was reusable")
+    except urllib.error.HTTPError as error:
+        assert error.code in (400, 401)
+
     status, logout, headers = post("/api/v2/auth/logout", {}, {"Cookie": cookie})
     assert status == 200 and logout["ok"] is True
     try:

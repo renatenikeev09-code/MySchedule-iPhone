@@ -1,0 +1,57 @@
+name: Build MySchedule Android APK
+
+on:
+  push:
+    branches: [j5-android-apk]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Compile J5 gateway
+        run: python3 -m py_compile j5-native/server.py j5-native/migrate_archive.py
+      - name: Check browser JavaScript
+        run: node --check j5-native/web/app.js
+      - name: Validate web manifest
+        run: python3 -m json.tool j5-native/web/manifest.webmanifest >/dev/null
+      - name: Verify preserved UI stylesheet
+        run: |
+          cmp style.css j5-native/web/style.css
+      - name: Run gateway smoke tests
+        run: python3 j5-native/tests/smoke_test.py
+      - name: Build debug APK
+        run: gradle --no-daemon --stacktrace :app:assembleDebug
+        working-directory: android
+      - name: Print debug signing certificate fingerprints
+        run: |
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MySchedule-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

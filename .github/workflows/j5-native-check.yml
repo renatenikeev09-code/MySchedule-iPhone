@@ -1,0 +1,55 @@
+name: J5 native migration checks
+on:
+  push:
+    branches: [j5-native-migration, j5-preserve-current-ui]
+  pull_request:
+    branches: [main]
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Compile Python gateway
+        run: python -m py_compile j5-native/server.py j5-native/migrate_archive.py
+      - name: Check browser JavaScript
+        run: node --check j5-native/web/app.js
+      - name: Check Termux installer syntax
+        run: bash -n j5-native/install.sh
+      - name: Validate manifest
+        run: python -m json.tool j5-native/web/manifest.webmanifest >/dev/null
+      - name: Ensure PWA has no Supabase dependency
+        run: '! grep -Rni supabase j5-native/web'
+      - name: Verify preserved visual assets
+        run: cmp style.css j5-native/web/style.css
+      - name: Verify PWA markup matches application selectors
+        run: |
+          python - <<'PY'
+          import pathlib, re
+          html = pathlib.Path("j5-native/web/index.html").read_text()
+          js = pathlib.Path("j5-native/web/app.js").read_text()
+          ids = set(re.findall(r"""id=["']([^"']+)["']""", html))
+          used = set(re.findall(r"""\$\(['"]([^'"]+)['"]\)""", js))
+          missing = sorted(used - ids)
+          assert not missing, f"Missing HTML ids: {missing}"
+          assert "googleBtn" in ids and "accounts.google.com/gsi/client" in html
+          print("ok:true - original layout selectors and Google sign-in container")
+          PY
+      - name: Verify the historical archive importer
+        run: |
+          tmp="$(mktemp)"
+          python j5-native/migrate_archive.py "$tmp"
+          python - "$tmp" <<'PY'
+          import sqlite3, sys
+          db=sqlite3.connect(sys.argv[1])
+          count=db.execute("select count(*) from schedule_archive").fetchone()[0]
+          assert count == 17, f"Expected 17 imported archive rows, got {count}"
+          print("ok:true - 17 archived class schedules imported")
+          PY
+      - name: Run offline gateway smoke tests
+        run: python j5-native/tests/smoke_test.py

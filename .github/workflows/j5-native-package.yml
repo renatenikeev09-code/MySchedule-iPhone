@@ -1,0 +1,52 @@
+name: Build MySchedule J5 package
+on:
+  push:
+    branches: [j5-native-migration]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate J5 server and PWA
+        run: |
+          python -m py_compile j5-native/server.py
+          node --check j5-native/web/app.js
+          bash -n j5-native/install.sh
+          python -m json.tool j5-native/web/manifest.webmanifest >/dev/null
+          ! grep -Rni supabase j5-native/web
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Build Android APK
+        working-directory: android-app
+        run: |
+          gradle --version
+          gradle --no-daemon assembleDebug
+      - name: Assemble download package
+        run: |
+          mkdir -p dist
+          cp android-app/app/build/outputs/apk/debug/app-debug.apk dist/MySchedule-J5.apk
+          cp j5-native/README.md dist/README-J5.md
+          cp -r j5-native dist/j5-native
+          (cd dist && zip -qr MySchedule-J5-Setup.zip j5-native MySchedule-J5.apk README-J5.md)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MySchedule-J5-Setup
+          path: |
+            dist/MySchedule-J5-Setup.zip
+            dist/MySchedule-J5.apk
+          if-no-files-found: error
+          retention-days: 30

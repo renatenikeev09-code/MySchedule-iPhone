@@ -1,52 +1,45 @@
-name: Build MySchedule J5 package
+name: Build MySchedule J5 server update package
 on:
   push:
-    branches: [j5-native-migration]
+    branches: [fix/oauth-return-to-app]
+    paths:
+      - "j5-native/server.py"
+      - "j5-native/web/**"
+      - "j5-native/install_termux.sh"
+      - ".github/workflows/j5-native-package.yml"
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
-  build:
+  package:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - name: Validate J5 server and PWA
+      - name: Validate server package
         run: |
           python -m py_compile j5-native/server.py
           node --check j5-native/web/app.js
-          bash -n j5-native/install.sh
+          bash -n j5-native/install_termux.sh
           python -m json.tool j5-native/web/manifest.webmanifest >/dev/null
-          ! grep -Rni supabase j5-native/web
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: "8.9"
-      - name: Build Android APK
-        working-directory: android-app
+          ! grep -RniE 'supabase|legacy_get|LEGACY_BASE|client_api_key' j5-native/web j5-native/server.py
+      - name: Assemble Termux package
         run: |
-          gradle --version
-          gradle --no-daemon assembleDebug
-      - name: Assemble download package
-        run: |
-          mkdir -p dist
-          cp android-app/app/build/outputs/apk/debug/app-debug.apk dist/MySchedule-J5.apk
-          cp j5-native/README.md dist/README-J5.md
-          cp -r j5-native dist/j5-native
-          (cd dist && zip -qr MySchedule-J5-Setup.zip j5-native MySchedule-J5.apk README-J5.md)
+          mkdir -p dist/package/web
+          cp j5-native/server.py dist/package/server.py
+          cp j5-native/install_termux.sh dist/package/install_termux.sh
+          cp j5-native/web/{app.js,index.html,style.css,sw.js,icon.svg,manifest.webmanifest,native-login.css} dist/package/web/
+          cat > dist/README.txt <<'EOF'
+          MySchedule J5 server update.
+          Save this ZIP to /sdcard/Download/MySchedule-J5-Server-Update.zip.
+          In Termux run:
+          termux-setup-storage
+          bash ~/storage/downloads/MySchedule-J5-Server-Update/package/install_termux.sh
+          (If the archive was extracted, run the script from the extracted package folder.)
+          EOF
+          (cd dist && zip -qr MySchedule-J5-Server-Update.zip package README.txt)
       - uses: actions/upload-artifact@v4
         with:
-          name: MySchedule-J5-Setup
-          path: |
-            dist/MySchedule-J5-Setup.zip
-            dist/MySchedule-J5.apk
+          name: MySchedule-J5-Server-Update
+          path: dist/MySchedule-J5-Server-Update.zip
           if-no-files-found: error
           retention-days: 30

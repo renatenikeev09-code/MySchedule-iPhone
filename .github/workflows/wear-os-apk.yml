@@ -5,6 +5,7 @@ on:
     branches: [feature/wear-os-galaxy-watch8]
     paths:
       - "wear/**"
+      - "j5-native/server.py"
       - ".github/workflows/wear-os-apk.yml"
   workflow_dispatch:
 
@@ -40,5 +41,24 @@ jobs:
         with:
           name: MySchedule-WearOS-debug
           path: wear/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
+
+  package-j5:
+    if: contains(github.event.head_commit.modified, 'j5-native/server.py') || contains(github.event.head_commit.added, 'j5-native/server.py') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate J5 server
+        run: python -m py_compile j5-native/server.py
+      - name: Assemble J5 update
+        run: |
+          mkdir -p dist/package
+          cp j5-native/server.py dist/package/server.py
+          (cd dist && zip -qr MySchedule-J5-Public-Schedule-Update.zip package)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MySchedule-J5-Public-Schedule-Update
+          path: dist/MySchedule-J5-Public-Schedule-Update.zip
           if-no-files-found: error
           retention-days: 30

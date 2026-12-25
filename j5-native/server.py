@@ -11,19 +11,17 @@ ROOT = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("MYSCHEDULE_DATA_DIR", str(ROOT / "data")))
 DATA.mkdir(parents=True, exist_ok=True)
 DB = DATA / "myschedule.sqlite3"
-LEGACY_CONFIG = Path(os.environ.get("MYSCHEDULE_LEGACY_CONFIG", str(Path.home() / "DEREVNYA_MySchedule/DEREVNYA_MySchedule_Server/config.json")))
-LEGACY_BASE = os.environ.get("MYSCHEDULE_LEGACY_BASE", "http://127.0.0.1:8766").rstrip("/")
+CONFIG_FILE = Path(os.environ.get("MYSCHEDULE_CONFIG", str(Path.home() / "DEREVNYA_MySchedule/DEREVNYA_MySchedule_Server/config.json")))
 PORT = int(os.environ.get("MYSCHEDULE_NATIVE_PORT", "8767"))
 SESSION_SECONDS = 7 * 24 * 60 * 60
 
 def load_config():
     try:
-        data = json.loads(LEGACY_CONFIG.read_text("utf-8"))
+        data = json.loads(CONFIG_FILE.read_text("utf-8"))
     except Exception:
         data = {}
     return {
         "google_client_id": os.environ.get("MYSCHEDULE_GOOGLE_CLIENT_ID", data.get("google_client_id", "")),
-        "client_api_key": os.environ.get("MYSCHEDULE_CLIENT_API_KEY", data.get("client_api_key", "")),
         "admin_token": os.environ.get("MYSCHEDULE_ADMIN_TOKEN", data.get("admin_token", "")),
     }
 CFG = load_config()
@@ -65,59 +63,50 @@ def init_db():
           imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
           PRIMARY KEY(schedule_date,class_name)
         );
+        CREATE TABLE IF NOT EXISTS schedule_current (
+          id INTEGER PRIMARY KEY CHECK(id=1),
+          schedule_data_json TEXT NOT NULL,
+          schedule_switch_time TEXT NOT NULL DEFAULT '14:15',
+          updated_at TEXT NOT NULL
+        );
         """)
 
 def json_bytes(value):
     return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
-def legacy_get(path, params):
-    if not CFG["client_api_key"]:
-        raise RuntimeError("Legacy client API key is not configured in the J5 server config.")
-    query = urllib.parse.urlencode(params)
-    url = LEGACY_BASE + path + (("?" + query) if query else "")
-    req = urllib.request.Request(url, headers={
-        "apikey": CFG["client_api_key"],
-        "Authorization": "Bearer " + CFG["client_api_key"],
-        "Accept": "application/json",
-    })
-    with urllib.request.urlopen(req, timeout=12) as res:
-        return json.loads(res.read().decode("utf-8"))
+BELL_TIMES = [
+    ("08:15","08:55"), ("09:00","09:40"), ("09:55","10:35"),
+    ("10:50","11:30"), ("11:45","12:25"), ("12:40","13:20"),
+    ("13:35","14:15"), ("14:20","15:00"),
+]
+CLASSES = ("3","4","5-1","5-2","6-1","6-2","6-3","7-1","7-2","8-1","8-2","9-1","9-2","10-1","10-2","11-1","11-2")
 
+def bell_schedule():
+    return [{"number":i+1,"subject":"Урок","start":start,"end":end,"room":""}
+            for i,(start,end) in enumerate(BELL_TIMES)]
+
+def init_local_schedule():
+    now = datetime.now(timezone.utc).isoformat()
+    data = {"classes": {cls: {"lessons": bell_schedule()} for cls in CLASSES}}
+    with connect() as db:
+        db.execute("""INSERT OR IGNORE INTO schedule_current
+                      (id,schedule_data_json,schedule_switch_time,updated_at)
+                      VALUES(1,?,'14:15',?)""", (json_bytes(data).decode("utf-8"), now))
 
 def archive_rows(date, class_name=None):
-    """Merge the live J5 archive with the one-time imported legacy snapshot.
-    Live J5 rows win when the same date/class exists in both sources.
-    """
-    merged = {}
-    params = {"select":"schedule_date,class_name,lessons", "schedule_date":"eq."+date}
-    if class_name:
-        params["class_name"] = "eq."+class_name
-    try:
-        for row in legacy_get("/rest/v1/school_schedule_archive", params):
-            key = (str(row.get("schedule_date","")), str(row.get("class_name","")))
-            # Enforce the requested scope even if an upstream/mock endpoint returns extra rows.
-            if key[0] != date or not key[1]:
-                continue
-            if class_name and key[1] != class_name:
-                continue
-            merged[key] = row
-    except Exception:
-        # A local snapshot remains usable if the legacy archive endpoint is unavailable.
-        pass
     with connect() as db:
         if class_name:
-            local = db.execute("SELECT schedule_date,class_name,lessons_json FROM schedule_archive WHERE schedule_date=? AND class_name=?",
-                               (date,class_name)).fetchall()
+            rows = db.execute("SELECT schedule_date,class_name,lessons_json FROM schedule_archive WHERE schedule_date=? AND class_name=?",
+                              (date,class_name)).fetchall()
         else:
-            local = db.execute("SELECT schedule_date,class_name,lessons_json FROM schedule_archive WHERE schedule_date=? ORDER BY class_name",
-                               (date,)).fetchall()
-    for row in local:
-        key = (row["schedule_date"], row["class_name"])
-        if key not in merged:
-            try: lessons = json.loads(row["lessons_json"])
-            except Exception: lessons = []
-            merged[key] = {"schedule_date":key[0],"class_name":key[1],"lessons":lessons}
-    return [merged[k] for k in sorted(merged)]
+            rows = db.execute("SELECT schedule_date,class_name,lessons_json FROM schedule_archive WHERE schedule_date=? ORDER BY class_name",
+                              (date,)).fetchall()
+    result = []
+    for row in rows:
+        try: lessons = json.loads(row["lessons_json"])
+        except Exception: lessons = []
+        result.append({"schedule_date":row["schedule_date"],"class_name":row["class_name"],"lessons":lessons})
+    return result
 
 def verify_google_id_token(token):
     if not CFG["google_client_id"]:
@@ -223,11 +212,15 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/v2/schedule/current":
                     cls = (q.get("class_name") or [row["class_name"]])[0]
                     if row["role"] == "student": cls = row["class_name"]
-                    current = legacy_get("/rest/v1/school_schedule_current", {
-                        "select":"schedule_data,schedule_switch_time,updated_at","id":"eq.1"
-                    })
+                    with connect() as db:
+                        saved = db.execute("SELECT schedule_data_json,schedule_switch_time,updated_at FROM schedule_current WHERE id=1").fetchone()
+                    current = None
+                    if saved:
+                        current = {"schedule_data":json.loads(saved["schedule_data_json"]),
+                                   "schedule_switch_time":saved["schedule_switch_time"],
+                                   "updated_at":saved["updated_at"]}
                     archive = archive_rows((q.get("date") or [datetime.now().date().isoformat()])[0], cls)
-                    self.send_json(200, {"ok":True,"class_name":cls,"current":current[0] if current else None,
+                    self.send_json(200, {"ok":True,"class_name":cls,"current":current,
                                          "archive":archive[0] if archive else None})
                     return
                 if path == "/api/v2/schedule/archive":
@@ -244,23 +237,11 @@ class Handler(BaseHTTPRequestHandler):
                     date = (q.get("date") or [""])[0]
                     if not date: raise ValueError("date is required")
                     data = archive_rows(date)
-                    # Preserve the old teacher view fallback when the archive has no rows yet.
-                    if not data:
-                        current = legacy_get("/rest/v1/school_schedule_current", {
-                            "select":"schedule_data","id":"eq.1"
-                        })
-                        raw = current[0].get("schedule_data", {}) if current else {}
-                        for class_name, entry in (raw.get("classes", {}) or {}).items():
-                            if isinstance(entry, dict) and entry.get("date") == date:
-                                data.append({"schedule_date":date,"class_name":class_name,
-                                             "lessons":entry.get("lessons", [])})
                     self.send_json(200, {"ok":True,"items":data})
                     return
                 self.send_json(404, {"ok":False,"error":"not_found"})
-            except urllib.error.HTTPError as e:
-                self.send_json(502, {"ok":False,"error":"legacy_api_http_"+str(e.code)})
             except Exception as e:
-                self.send_json(502, {"ok":False,"error":str(e)})
+                self.send_json(500, {"ok":False,"error":str(e)})
             return
         # Legacy API credentials stay server-side. Never expose the old REST/API
         # proxy as a public passthrough from the internet-facing gateway.
@@ -372,30 +353,6 @@ class Handler(BaseHTTPRequestHandler):
         # No public passthrough to the legacy API.
         self.send_json(404, {"ok":False,"error":"not_found"})
 
-    def proxy_legacy(self):
-        try:
-            url = LEGACY_BASE + self.path
-            headers = {k:v for k,v in self.headers.items() if k.lower() not in ("host","content-length","connection")}
-            body = None
-            if self.command in ("POST","PUT","PATCH"):
-                body = self.rfile.read(int(self.headers.get("Content-Length","0")))
-            req = urllib.request.Request(url, data=body, headers=headers, method=self.command)
-            with urllib.request.urlopen(req, timeout=15) as res:
-                out = res.read()
-                self.send_response(res.status)
-                for k,v in res.headers.items():
-                    if k.lower() not in ("transfer-encoding","connection","content-length"):
-                        self.send_header(k,v)
-                self.send_header("Content-Length",str(len(out)))
-                self.end_headers()
-                self.wfile.write(out)
-        except urllib.error.HTTPError as e:
-            out=e.read()
-            self.send_response(e.code); self.send_header("Content-Type",e.headers.get("Content-Type","application/json"))
-            self.send_header("Content-Length",str(len(out))); self.end_headers(); self.wfile.write(out)
-        except Exception as e:
-            self.send_json(502,{"ok":False,"error":"legacy_proxy_failed","detail":str(e)})
-
     def serve_static(self, url_path):
         clean = urllib.parse.unquote(url_path).lstrip("/")
         if not clean: clean = "index.html"
@@ -423,6 +380,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     init_db()
+    init_local_schedule()
     if not CFG["google_client_id"]:
         print("WARNING: MYSCHEDULE_GOOGLE_CLIENT_ID is not configured; Google login is disabled.")
     print("MySchedule J5 native gateway listening on 127.0.0.1:%s" % PORT, flush=True)

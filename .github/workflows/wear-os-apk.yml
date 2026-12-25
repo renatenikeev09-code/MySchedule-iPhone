@@ -1,0 +1,44 @@
+name: Build MySchedule Wear OS APK
+
+on:
+  push:
+    branches: [feature/wear-os-galaxy-watch8]
+    paths:
+      - "wear/**"
+      - ".github/workflows/wear-os-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-wear:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build Wear OS APK
+        run: gradle --no-daemon --stacktrace :app:assembleDebug
+        working-directory: wear
+      - name: Upload watch APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MySchedule-WearOS-debug
+          path: wear/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30

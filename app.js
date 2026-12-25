@@ -12,6 +12,7 @@ const current=d.current||{},data=current.schedule_data||{},entry=(data.classes||
 raw=data;switchAt=String(current.schedule_switch_time||switchAt).slice(0,5);
 const source=now<m(switchAt)&&archive&&Array.isArray(archive.lessons)?archive.lessons:(entry&&entry.lessons)||[];
 lessons=source.slice().sort((a,b)=>m(a.start)-m(b.start));
+if(window.AndroidBridge&&typeof window.AndroidBridge.updateScheduleWidget==='function'){try{window.AndroidBridge.updateScheduleWidget(JSON.stringify({date:target,className:cls,lessons:lessons,updatedAt:current.updated_at||''}));}catch(e){}}
 $('dateTitle').textContent=new Intl.DateTimeFormat('ru-RU',{weekday:'long',day:'numeric',month:'long',timeZone:'Europe/Saratov'}).format(new Date(target+'T12:00:00+04:00'));
 $('dayLabel').textContent=target===today?'РАСПИСАНИЕ НА СЕГОДНЯ':'РАСПИСАНИЕ НА СЛЕДУЮЩИЙ ДЕНЬ';
 $('status').textContent='Саратов · обновлено '+(current.updated_at?new Intl.DateTimeFormat('ru-RU',{hour:'2-digit',minute:'2-digit',timeZone:'Europe/Saratov'}).format(new Date(current.updated_at)):'с сервера J5');

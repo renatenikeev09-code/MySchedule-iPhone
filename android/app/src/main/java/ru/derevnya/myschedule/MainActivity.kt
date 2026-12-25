@@ -24,7 +24,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var credentialManager: CredentialManager
     private val appHost = "myschedule-j5.duckdns.org"
-    private val appUrl = "https://myschedule-j5.duckdns.org/"
+    // The D-Link WAN interface captures public TCP/443. Use the confirmed UPnP mapping.
+    private val appUrl = "https://myschedule-j5.duckdns.org:18445/"
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -43,7 +44,7 @@ class MainActivity : AppCompatActivity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val uri = request.url
-                    if (uri.scheme == "https" && uri.host == appHost) return false
+                    if (uri.scheme == "https" && uri.host == appHost && uri.port == 18445) return false
                     if (uri.scheme == "https" || uri.scheme == "http") {
                         startActivity(Intent(Intent.ACTION_VIEW, uri))
                         return true

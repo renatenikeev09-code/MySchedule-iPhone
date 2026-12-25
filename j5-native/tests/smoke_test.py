@@ -20,44 +20,15 @@ CONFIG.write_text(json.dumps({
     "admin_token": "test-admin-token"
 }), encoding="utf-8")
 os.environ["MYSCHEDULE_DATA_DIR"] = str(BASE / "data")
-os.environ["MYSCHEDULE_LEGACY_CONFIG"] = str(CONFIG)
-os.environ["MYSCHEDULE_LEGACY_BASE"] = "http://127.0.0.1:18768"
+os.environ["MYSCHEDULE_CONFIG"] = str(CONFIG)
 os.environ["MYSCHEDULE_NATIVE_PORT"] = "18767"
 
 spec = importlib.util.spec_from_file_location("j5_gateway", ROOT / "server.py")
 gateway = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gateway)
 gateway.init_db()
-
-class Legacy(BaseHTTPRequestHandler):
-    def do_GET(self):
-        assert self.headers.get("apikey") == "test-client-key"
-        assert self.headers.get("Authorization") == "Bearer test-client-key"
-        if self.path.startswith("/rest/v1/school_schedule_current"):
-            data = [{
-                "schedule_data": {"classes": {"6-3": {"date": "2026-12-24", "lessons": [
-                    {"number": 1, "subject": "Тест", "start": "08:15", "end": "08:55", "room": "1"}
-                ]}}},
-                "schedule_switch_time": "14:15:00",
-                "updated_at": "2026-12-24T10:00:00Z"
-            }]
-        elif self.path.startswith("/rest/v1/school_schedule_archive"):
-            data = [{"schedule_date": "2026-12-24", "class_name": "6-3",
-                     "lessons": [{"number": 1, "subject": "Архив", "start": "08:15", "end": "08:55"}]}]
-        else:
-            data = []
-        raw = json.dumps(data, ensure_ascii=False).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(raw)))
-        self.end_headers()
-        self.wfile.write(raw)
-    def log_message(self, *_):
-        pass
-
-legacy = ThreadingHTTPServer(("127.0.0.1", 18768), Legacy)
+gateway.init_local_schedule()
 app = ThreadingHTTPServer(("127.0.0.1", 18767), gateway.Handler)
-threading.Thread(target=legacy.serve_forever, daemon=True).start()
 threading.Thread(target=app.serve_forever, daemon=True).start()
 
 def get(path, cookie=None):
@@ -102,11 +73,17 @@ try:
     status, me = get("/api/v2/me", cookie)
     assert status == 200 and me["profile"]["class_name"] == "6-3"
     status, schedule = get("/api/v2/schedule/current?class_name=6-3&date=2026-12-24", cookie)
-    assert status == 200 and schedule["current"]["schedule_data"]["classes"]["6-3"]["lessons"][0]["subject"] == "Тест"
+    assert status == 200 and schedule["current"]["schedule_data"]["classes"]["6-3"]["lessons"][0]["start"] == "08:15"
+    assert schedule["current"]["schedule_switch_time"] == "14:15"
+    assert schedule["archive"] is None
+    with gateway.connect() as db:
+        db.execute("INSERT OR REPLACE INTO schedule_archive(schedule_date,class_name,lessons_json,source) VALUES(?,?,?,?)",
+                   ("2026-12-24","6-3",json.dumps([{"subject":"Архив","start":"08:15","end":"08:55"}]),"j5"))
+    status, schedule = get("/api/v2/schedule/current?class_name=6-3&date=2026-12-24", cookie)
     assert schedule["archive"]["lessons"][0]["subject"] == "Архив"
     with gateway.connect() as db:
         db.execute("INSERT OR REPLACE INTO schedule_archive(schedule_date,class_name,lessons_json,source) VALUES(?,?,?,?)",
-                   ("2026-12-10","6-3",json.dumps([{"subject":"Локальный архив","start":"08:15","end":"08:55"}]),"supabase_snapshot"))
+                   ("2026-12-10","6-3",json.dumps([{"subject":"Локальный архив","start":"08:15","end":"08:55"}]),"j5_local"))
     status, local_archive = get("/api/v2/schedule/archive?date=2026-12-10&class_name=6-3", cookie)
     assert status == 200 and local_archive["items"][0]["lessons"][0]["subject"] == "Локальный архив"
 
@@ -150,10 +127,8 @@ try:
     except urllib.error.HTTPError as error:
         assert error.code == 401
 
-    print("ok:true - health, config secrecy, static PWA, session, schedule proxy, teacher gate, admin update, logout")
+    print("ok:true - health, config secrecy, static PWA, session, local schedule, teacher gate, admin update, logout")
 finally:
     app.shutdown()
-    legacy.shutdown()
     app.server_close()
-    legacy.server_close()
     TMP.cleanup()

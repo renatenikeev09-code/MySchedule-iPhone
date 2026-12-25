@@ -58,6 +58,11 @@ def init_db():
           FOREIGN KEY(google_sub) REFERENCES profiles(google_sub) ON DELETE CASCADE
         );
         CREATE INDEX IF NOT EXISTS oauth_handoffs_expiry ON oauth_handoffs(expires_at);
+        CREATE TABLE IF NOT EXISTS supabase_oauth_handoffs (
+          ticket_hash TEXT PRIMARY KEY, session_json TEXT NOT NULL,
+          expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS supabase_oauth_handoffs_expiry ON supabase_oauth_handoffs(expires_at);
         CREATE TABLE IF NOT EXISTS schedule_archive (
           schedule_date TEXT NOT NULL, class_name TEXT NOT NULL,
           lessons_json TEXT NOT NULL,
@@ -309,6 +314,37 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 self.send_json(400, {"ok":False,"error":str(e)})
             return
+        if path == "/api/v2/auth/handoff/create":
+            try:
+                payload = self.body_json()
+                access_token = str(payload.get("access_token", ""))
+                refresh_token = str(payload.get("refresh_token", ""))
+                if not access_token or len(access_token) > 16384 or not refresh_token or len(refresh_token) > 4096:
+                    raise ValueError("Invalid Supabase session.")
+                if not CFG["client_api_key"]:
+                    raise ValueError("Supabase API key is not configured on J5.")
+                check = urllib.request.Request(
+                    "https://hpxjnzdhybdqjqwmmcmn.supabase.co/auth/v1/user",
+                    headers={"apikey":CFG["client_api_key"],"Authorization":"Bearer "+access_token,"Accept":"application/json"})
+                with urllib.request.urlopen(check, timeout=12) as res:
+                    identity = json.loads(res.read().decode("utf-8"))
+                if not identity.get("id"):
+                    raise ValueError("Supabase session could not be verified.")
+                now = int(time.time())
+                session = {"access_token":access_token,"refresh_token":refresh_token}
+                if payload.get("expires_at"):
+                    session["expires_at"] = int(payload["expires_at"])
+                ticket = secrets.token_urlsafe(32)
+                with connect() as db:
+                    db.execute("DELETE FROM supabase_oauth_handoffs WHERE expires_at < ?", (now,))
+                    db.execute("INSERT INTO supabase_oauth_handoffs(ticket_hash,session_json,expires_at,created_at) VALUES(?,?,?,?)",
+                               (hashlib.sha256(ticket.encode()).hexdigest(),json.dumps(session,separators=(",",":")),now+120,now))
+                self.send_json(200, {"ok":True,"ticket":ticket})
+            except urllib.error.HTTPError as e:
+                self.send_json(401, {"ok":False,"error":"supabase_session_rejected"})
+            except Exception as e:
+                self.send_json(400, {"ok":False,"error":str(e)})
+            return
         if path == "/api/v2/auth/handoff":
             try:
                 payload = self.body_json()
@@ -318,6 +354,17 @@ class Handler(BaseHTTPRequestHandler):
                 digest = hashlib.sha256(ticket.encode()).hexdigest()
                 now = int(time.time())
                 with connect() as db:
+                    supabase_row = db.execute("SELECT session_json FROM supabase_oauth_handoffs WHERE ticket_hash=? AND expires_at>?",
+                                              (digest, now)).fetchone()
+                    if supabase_row:
+                        deleted = db.execute("DELETE FROM supabase_oauth_handoffs WHERE ticket_hash=? AND expires_at>?",
+                                             (digest, now)).rowcount
+                        if deleted != 1:
+                            self.send_json(401, {"ok":False,"error":"handoff_expired_or_used"})
+                            return
+                        session = json.loads(supabase_row["session_json"])
+                        self.send_json(200, {"ok":True,"session":session})
+                        return
                     row = db.execute("SELECT google_sub FROM oauth_handoffs WHERE ticket_hash=? AND expires_at>?",
                                      (digest, now)).fetchone()
                     if not row:

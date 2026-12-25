@@ -108,7 +108,7 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun openBrowserLogin() {
             runOnUiThread {
-                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(appUrl)))
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(appUrl + "?app_login=1")))
             }
         }
 

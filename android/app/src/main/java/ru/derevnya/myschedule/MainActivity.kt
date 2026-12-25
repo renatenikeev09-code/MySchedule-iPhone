@@ -33,9 +33,8 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         credentialManager = CredentialManager.create(this)
         pendingHandoffTicket = readHandoffTicket(intent)
-
         webView = WebView(this).apply {
-            setBackgroundColor(android.graphics.Color.rgb(7, 11, 14))
+            setBackgroundColor(android.graphics.Color.rgb(8, 13, 28))
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             settings.allowFileAccess = false
@@ -53,7 +52,6 @@ class MainActivity : AppCompatActivity() {
                     }
                     return true
                 }
-
                 override fun onPageFinished(view: WebView, url: String) {
                     super.onPageFinished(view, url)
                     pageReady = true
@@ -65,15 +63,12 @@ class MainActivity : AppCompatActivity() {
         CookieManager.getInstance().setAcceptCookie(true)
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)
         setContentView(webView)
-
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 if (webView.canGoBack()) webView.goBack() else finish()
             }
         })
-
-        if (savedInstanceState == null) webView.loadUrl(appUrl)
-        else webView.restoreState(savedInstanceState)
+        if (savedInstanceState == null) webView.loadUrl(appUrl) else webView.restoreState(savedInstanceState)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -106,6 +101,17 @@ class MainActivity : AppCompatActivity() {
 
     private inner class NativeBridge {
         @JavascriptInterface
+        fun updateScheduleWidget(payload: String) {
+            try {
+                JSONObject(payload)
+                getSharedPreferences("myschedule_widget", MODE_PRIVATE).edit().putString("snapshot", payload).apply()
+                runOnUiThread { ScheduleWidgetProvider.refresh(this@MainActivity) }
+            } catch (_: Exception) {
+                // Widget update failures must not interrupt the main timetable.
+            }
+        }
+
+        @JavascriptInterface
         fun openBrowserLogin() {
             runOnUiThread {
                 startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(appUrl + "?app_login=1")))
@@ -120,34 +126,22 @@ class MainActivity : AppCompatActivity() {
                         require(serverClientId.endsWith(".apps.googleusercontent.com")) {
                             "Некорректная конфигурация Google Sign-In."
                         }
-                        val option = GetGoogleIdOption.Builder()
-                            .setServerClientId(serverClientId)
-                            .setFilterByAuthorizedAccounts(false)
-                            .setAutoSelectEnabled(false)
-                            .build()
-                        val request = GetCredentialRequest.Builder()
-                            .addCredentialOption(option)
-                            .build()
+                        val option = GetGoogleIdOption.Builder().setServerClientId(serverClientId)
+                            .setFilterByAuthorizedAccounts(false).setAutoSelectEnabled(false).build()
+                        val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
                         val result = credentialManager.getCredential(this@MainActivity, request)
                         val credential = result.credential
-                        if (credential !is CustomCredential ||
-                            credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                        if (credential !is CustomCredential || credential.type != GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                             error("Google не вернул ID-токен.")
                         }
                         val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
                         val token = JSONObject.quote(googleCredential.idToken)
                         webView.evaluateJavascript(
-                            "window.handleGoogleCredential && window.handleGoogleCredential({credential:$token});",
-                            null
+                            "window.handleGoogleCredential && window.handleGoogleCredential({credential:$token});", null
                         )
                     } catch (e: Exception) {
-                        val message = JSONObject.quote(
-                            e.message?.take(240) ?: "Не удалось выполнить вход через Google."
-                        )
-                        webView.evaluateJavascript(
-                            "window.nativeLoginError && window.nativeLoginError($message);",
-                            null
-                        )
+                        val message = JSONObject.quote(e.message?.take(240) ?: "Не удалось выполнить вход через Google.")
+                        webView.evaluateJavascript("window.nativeLoginError && window.nativeLoginError($message);", null)
                     }
                 }
             }

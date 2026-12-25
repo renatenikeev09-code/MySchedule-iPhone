@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">MySchedule</string>
+    <string name="widget_description">Актуальные уроки из базы J5</string>
 </resources>

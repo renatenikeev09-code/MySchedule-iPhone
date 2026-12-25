@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/widget_root" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="16dp" android:background="@drawable/widget_background">
+<LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
+<TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="MYSCHEDULE" android:textColor="#6CE5FF" android:textSize="10sp" android:textStyle="bold" android:letterSpacing="0.12"/>
+<TextView android:id="@+id/widget_date" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Синхронизация" android:textColor="#A9BAD4" android:textSize="10sp"/>
+</LinearLayout>
+<TextView android:id="@+id/widget_class" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="9dp" android:text="КЛАСС · J5" android:textColor="#8B7CFF" android:textSize="9sp" android:textStyle="bold" android:letterSpacing="0.12"/>
+<TextView android:id="@+id/widget_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:maxLines="1" android:ellipsize="end" android:text="Расписание не загружено" android:textColor="#EAF4FF" android:textSize="20sp" android:textStyle="bold"/>
+<TextView android:id="@+id/widget_meta" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:maxLines="1" android:ellipsize="end" android:text="Данные с сервера J5" android:textColor="#A9BAD4" android:textSize="11sp"/>
+<TextView android:id="@+id/widget_second" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="11dp" android:maxLines="1" android:ellipsize="end" android:text="Нажми, чтобы открыть приложение" android:textColor="#6CE5FF" android:textSize="9sp" android:textStyle="bold"/>
+</LinearLayout>

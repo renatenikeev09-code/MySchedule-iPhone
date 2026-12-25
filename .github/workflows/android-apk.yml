@@ -2,7 +2,7 @@ name: Build MySchedule Android APK
 
 on:
   push:
-    branches: [j5-android-apk, fix/oauth-return-to-app]
+    branches: [j5-android-apk, fix/oauth-return-to-app, redesign/3d-motion-j5-widget]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -39,23 +39,21 @@ jobs:
         run: |
           node --check app.js
           cmp app.js j5-native/web/app.js
-          if grep -nEi 'supabase|@supabase|supabase\\.co|createClient' app.js; then
+          if grep -nEi 'supabase|@supabase|supabase\.co|createClient' app.js; then
             echo "Unexpected Supabase dependency in app.js"
             exit 1
           fi
       - name: Validate web manifest
         run: python3 -m json.tool j5-native/web/manifest.webmanifest >/dev/null
       - name: Verify preserved UI stylesheet
-        run: |
-          cmp style.css j5-native/web/style.css
+        run: cmp style.css j5-native/web/style.css
       - name: Run gateway smoke tests
         run: python3 j5-native/tests/smoke_test.py
       - name: Build debug APK
         run: gradle --no-daemon --stacktrace :app:assembleDebug
         working-directory: android
       - name: Print debug signing certificate fingerprints
-        run: |
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk
+        run: "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:

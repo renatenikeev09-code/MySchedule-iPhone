@@ -1,7 +1,32 @@
-<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#070b0e"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="MySchedule"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon.svg"><title>MySchedule</title><link rel="stylesheet" href="./style.css"><script src="https://accounts.google.com/gsi/client" async defer></script></head><body>
-<div id="login" class="login hidden"><div class="brand">MYSCHEDULE</div><div class="eyebrow">РАСПИСАНИЕ ШКОЛЫ</div><h1>С возвращением</h1><p class="muted">Войди, чтобы открыть своё расписание.</p><button id="google" class="primary">ПРОДОЛЖИТЬ С GOOGLE</button><p class="muted center">Безопасный вход через Google</p><div id="loginError" class="notice error hidden"></div></div>
-<div id="app" class="hidden"><main class="wrap"><header class="top"><div class="brand">MYSCHEDULE</div><div><button id="refresh" class="iconbtn">↻</button><button id="install" class="iconbtn hidden">＋</button></div></header>
-<section id="homeView"><div class="eyebrow" id="dayLabel">РАСПИСАНИЕ</div><h1 id="dateTitle">Загружаю…</h1><p id="status" class="muted">Подключаюсь к облаку</p><div class="selectrow"><select id="classSelect"></select><span id="rolePill" class="pill">УЧЕНИК</span></div><section class="hero"><div id="heroLabel" class="eyebrow">СЕЙЧАС</div><h2 id="heroTitle">Загружаю расписание…</h2><p id="heroMeta" class="muted"></p><div id="timer" class="timer">--:--</div></section><div class="sectionhead"><h2>Уроки</h2><span id="lessonCount" class="muted"></span></div><div id="lessons"></div></section>
-<section id="teacherView" class="hidden"><div class="eyebrow">ПАНЕЛЬ УЧИТЕЛЯ</div><h1>Моё расписание</h1><p id="teacherSub" class="muted"></p><select id="teacherClass"></select><div id="teacherLessons"></div></section>
-<section id="profileView" class="hidden"><div class="eyebrow">АККАУНТ</div><h1>Профиль</h1><div class="card"><strong id="profileName">Ученик</strong><p id="profileEmail" class="muted"></p><div class="stats"><div><b id="profileClass">—</b><small>Класс</small></div><div><b id="profileRole">—</b><small>Роль</small></div></div></div><button id="logout" class="secondary full">Выйти из аккаунта</button></section><footer> MYSCHEDULE · SARATOV TIME </footer></main>
-<nav class="bottom"><button data-tab="home" class="active">⌂<small>Главная</small></button><button data-tab="teacher" id="teacherTab" class="hidden">▤<small>Учителю</small></button><button data-tab="profile">◉<small>Профиль</small></button></nav></div><script type="module" src="./app.js?v=20261225-j5-native-ui"></script></body></html>
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#080D1C"><meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="MySchedule">
+<meta name="color-scheme" content="dark"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./icon.svg">
+<title>MySchedule</title><link rel="stylesheet" href="./style.css?v=20261225-motion-1"><script src="https://accounts.google.com/gsi/client" async defer></script></head>
+<body>
+<div class="ambient ambient-one" aria-hidden="true"></div><div class="ambient ambient-two" aria-hidden="true"></div><div class="ambient ambient-three" aria-hidden="true"></div>
+<div id="login" class="login hidden">
+<div class="login-orbit" aria-hidden="true"><span></span><i></i></div><div class="brand-mark"><span class="brand-glyph">M</span><span>MYSCHEDULE</span></div>
+<div class="eyebrow">ТВОЙ ШКОЛЬНЫЙ РИТМ</div><h1>Расписание.<br><em>Без хаоса.</em></h1>
+<p class="muted">Войди через Google, чтобы открыть актуальное расписание с сервера J5.</p>
+<button id="google" class="primary"><span class="google-g">G</span> Продолжить с Google <span class="button-arrow">↗</span></button>
+<p class="login-foot">ЗАЩИЩЁННЫЙ ВХОД · ДАННЫЕ J5</p><div id="loginError" class="notice error hidden"></div></div>
+<div id="app" class="hidden"><main class="wrap">
+<header class="top"><div class="brand-mark"><span class="brand-glyph">M</span><span>MYSCHEDULE</span></div><div class="top-actions"><span class="live-dot">J5 LIVE</span><button id="refresh" class="iconbtn" aria-label="Обновить расписание">↻</button><button id="install" class="iconbtn hidden" aria-label="Установить приложение">＋</button></div></header>
+<section id="homeView" class="screen"><div class="date-block"><div class="eyebrow" id="dayLabel">РАСПИСАНИЕ</div><h1 id="dateTitle">Загружаю…</h1><p id="status" class="muted status-line"><span class="status-pulse"></span> Подключаюсь к J5</p></div>
+<div class="control-row"><label class="class-control"><span>МОЙ КЛАСС</span><select id="classSelect" aria-label="Выбрать класс"></select></label><span id="rolePill" class="role-pill">УЧЕНИК</span></div>
+<section class="hero-card" id="heroCard"><div class="hero-glow" aria-hidden="true"></div><div class="hero-topline"><span class="eyebrow" id="heroLabel">СЕЙЧАС</span><span class="hero-orbit">✦</span></div>
+<div class="hero-copy"><h2 id="heroTitle">Загружаю расписание…</h2><p id="heroMeta" class="hero-meta"></p></div>
+<div class="hero-bottom"><div><span class="micro-label">ДО КОНЦА / НАЧАЛА</span><div id="timer" class="timer">--:--</div></div><div class="hero-chip"><span class="chip-dot"></span> РАСПИСАНИЕ J5</div></div><div class="hero-ring ring-a" aria-hidden="true"></div><div class="hero-ring ring-b" aria-hidden="true"></div></section>
+<div class="section-head"><div><div class="eyebrow">ТВОЙ ДЕНЬ</div><h2>Уроки</h2></div><span id="lessonCount" class="count-pill">—</span></div><div id="lessons" class="lesson-list"></div>
+<div class="data-foot"><span class="data-check">✓</span> Данные синхронизируются с базой J5</div></section>
+<section id="teacherView" class="screen hidden"><div class="eyebrow">РАБОЧЕЕ ПРОСТРАНСТВО</div><h1>Панель учителя</h1><p id="teacherSub" class="muted"></p><label class="class-control teacher-filter"><span>ФИЛЬТР КЛАССА</span><select id="teacherClass" aria-label="Фильтр класса"></select></label><div id="teacherLessons" class="lesson-list"></div></section>
+<section id="profileView" class="screen hidden"><div class="eyebrow">ЛИЧНОЕ ПРОСТРАНСТВО</div><h1>Профиль</h1>
+<div class="profile-card glass-card"><div class="profile-avatar">M</div><div><strong id="profileName">Ученик</strong><p id="profileEmail" class="muted"></p></div><div class="profile-stats"><div><b id="profileClass">—</b><small>Класс</small></div><div><b id="profileRole">—</b><small>Роль</small></div></div></div>
+<div class="widget-hint glass-card"><div class="widget-symbol">▦</div><div><strong>Виджет расписания</strong><p class="muted">Добавь MySchedule на главный экран Android. Он показывает последние данные, синхронизированные с J5.</p></div></div>
+<button id="logout" class="secondary full">Выйти из аккаунта <span>↗</span></button></section>
+<footer><span class="footer-mark">M</span> MYSCHEDULE <span>·</span> SARATOV TIME <span>·</span> J5 DATABASE</footer></main>
+<nav class="bottom-nav" aria-label="Основная навигация"><button data-tab="home" class="active"><span class="nav-icon">⌂</span><small>Главная</small></button><button data-tab="teacher" id="teacherTab" class="hidden"><span class="nav-icon">▤</span><small>Учителю</small></button><button data-tab="profile"><span class="nav-icon">◉</span><small>Профиль</small></button></nav></div>
+<script type="module" src="./app.js?v=20261225-motion-1"></script></body></html>

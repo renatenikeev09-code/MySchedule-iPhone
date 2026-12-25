@@ -106,6 +106,13 @@ class MainActivity : AppCompatActivity() {
 
     private inner class NativeBridge {
         @JavascriptInterface
+        fun openBrowserLogin() {
+            runOnUiThread {
+                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(appUrl)))
+            }
+        }
+
+        @JavascriptInterface
         fun signIn(serverClientId: String) {
             runOnUiThread {
                 lifecycleScope.launch {

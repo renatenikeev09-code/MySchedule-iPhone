@@ -7,6 +7,7 @@ on:
       - "wear/**"
       - "android/**"
       - "j5-native/server.py"
+      - "j5-native/install_public_update.sh"
       - "j5-native/web/**"
       - ".github/workflows/wear-os-apk.yml"
   workflow_dispatch:
@@ -50,12 +51,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate J5 server
-        run: python -m py_compile j5-native/server.py
+      - name: Validate J5 server and web app
+        run: |
+          python -m py_compile j5-native/server.py
+          bash -n j5-native/install_public_update.sh
+          node --check j5-native/web/app.js
+          python -m json.tool j5-native/web/manifest.webmanifest >/dev/null
       - name: Assemble J5 update
         run: |
           mkdir -p dist/package
           cp j5-native/server.py dist/package/server.py
+          cp j5-native/install_public_update.sh dist/package/install.sh
           cp -r j5-native/web dist/package/web
           (cd dist && zip -qr MySchedule-J5-Public-Schedule-Update.zip package)
       - uses: actions/upload-artifact@v4

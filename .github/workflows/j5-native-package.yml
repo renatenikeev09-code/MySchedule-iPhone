@@ -15,28 +15,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate server package
+      - name: Validate J5 server and installer
         run: |
           python -m py_compile j5-native/server.py
           node --check j5-native/web/app.js
           bash -n j5-native/install_termux.sh
           python -m json.tool j5-native/web/manifest.webmanifest >/dev/null
           ! grep -RniE 'supabase|legacy_get|LEGACY_BASE|client_api_key' j5-native/web j5-native/server.py
-      - name: Assemble Termux package
+      - name: Assemble optional server package
         run: |
           mkdir -p dist/package/web
           cp j5-native/server.py dist/package/server.py
           cp j5-native/install_termux.sh dist/package/install_termux.sh
           cp j5-native/web/{app.js,index.html,style.css,sw.js,icon.svg,manifest.webmanifest,native-login.css} dist/package/web/
-          cat > dist/README.txt <<'EOF'
-          MySchedule J5 server update.
-          Save this ZIP to /sdcard/Download/MySchedule-J5-Server-Update.zip.
-          In Termux run:
-          termux-setup-storage
-          bash ~/storage/downloads/MySchedule-J5-Server-Update/package/install_termux.sh
-          (If the archive was extracted, run the script from the extracted package folder.)
-          EOF
-          (cd dist && zip -qr MySchedule-J5-Server-Update.zip package README.txt)
+          (cd dist && zip -qr MySchedule-J5-Server-Update.zip package)
       - uses: actions/upload-artifact@v4
         with:
           name: MySchedule-J5-Server-Update

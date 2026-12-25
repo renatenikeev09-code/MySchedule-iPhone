@@ -97,7 +97,7 @@ class MainActivity : ComponentActivity() {
     lessons=parse(source);dateLabel=target.toString();serverUpdatedAt=current?.optString("updated_at").orEmpty()
     prefs.edit().putString("tile_payload",makePayload().toString()).putString("class_name",selectedClass).putLong("last_schedule_refresh",System.currentTimeMillis()).apply()
     runCatching { androidx.wear.tiles.TileService.getUpdater(this@MainActivity).requestUpdate(ScheduleTileService::class.java) }
-   }catch(e:Exception){error=e.message?: "Не удалось связаться с J5"}
+   }catch(e:Exception){error=if((e.message?: "").contains("closed",true)||e is java.io.IOException) "Связь с сервером прервалась. Показаны последние загруженные данные." else (e.message?: "Не удалось связаться с J5")}
    finally{loading=false}
   }
  }
@@ -169,16 +169,26 @@ class MainActivity : ComponentActivity() {
 
 private object Api {
  suspend fun call(path:String):JSONObject=withContext(Dispatchers.IO){
-  val c=(URL(SERVER+path).openConnection() as HttpURLConnection).apply{
-   requestMethod="GET";connectTimeout=12000;readTimeout=15000
-   setRequestProperty("Accept","application/json")
+  var last:Exception?=null
+  for(attempt in 0..2){
+   val c=(URL(SERVER+path).openConnection() as HttpURLConnection).apply{
+    requestMethod="GET";connectTimeout=15000;readTimeout=20000
+    instanceFollowRedirects=true
+    setRequestProperty("Accept","application/json")
+    setRequestProperty("Connection","close")
+    setRequestProperty("Cache-Control","no-cache")
+   }
+   try{
+    val status=c.responseCode;val stream=if(status in 200..299)c.inputStream else c.errorStream
+    val raw=stream?.bufferedReader(Charsets.UTF_8)?.use{it.readText()}.orEmpty()
+    val json=if(raw.isBlank())JSONObject() else JSONObject(raw)
+    if(status !in 200..299||!json.optBoolean("ok",true))throw IllegalStateException(json.optString("error").ifBlank{"Ошибка J5: HTTP "+status})
+    return@withContext json
+   }catch(e:java.io.IOException){
+    last=e
+    if(attempt<2) kotlinx.coroutines.delay(600L*(attempt+1))
+   }finally{c.disconnect()}
   }
-  try{
-   val status=c.responseCode;val stream=if(status in 200..299)c.inputStream else c.errorStream
-   val raw=stream?.bufferedReader(Charsets.UTF_8)?.use{it.readText()}.orEmpty()
-   val json=if(raw.isBlank())JSONObject() else JSONObject(raw)
-   if(status !in 200..299||!json.optBoolean("ok",true))throw IllegalStateException(json.optString("error").ifBlank{"Ошибка J5: HTTP "+status})
-   json
-  }finally{c.disconnect()}
+  throw last?:IllegalStateException("Не удалось связаться с J5")
  }
 }

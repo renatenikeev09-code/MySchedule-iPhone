@@ -35,6 +35,14 @@ jobs:
         run: python3 -m py_compile j5-native/server.py j5-native/migrate_archive.py
       - name: Check browser JavaScript
         run: node --check j5-native/web/app.js
+      - name: Verify Supabase removal and shared J5 app source
+        run: |
+          node --check app.js
+          cmp app.js j5-native/web/app.js
+          if grep -nEi 'supabase|@supabase|supabase\\.co|createClient' app.js; then
+            echo "Unexpected Supabase dependency in app.js"
+            exit 1
+          fi
       - name: Validate web manifest
         run: python3 -m json.tool j5-native/web/manifest.webmanifest >/dev/null
       - name: Verify preserved UI stylesheet
